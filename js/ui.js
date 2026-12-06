@@ -8,8 +8,11 @@ class UI {
   constructor() {
     this.open = null; this.held = null; this.ctx = null; this.groups = []; this.hudDirty = true; this.toastT = 0; this.chatLines = []; this.craftArr = null; this.sig = '';
     this.hot = $('hotbar'); this.body = $('ct-body'); this.title = $('ct-title'); this.tip = $('tooltip'); this.heldEl = $('ct-held');
+    this.upscale = this.loadUpscale(); this.upscaleApplied = false;
     window.addEventListener('mousemove', e => { this.heldEl.style.left = e.clientX + 'px'; this.heldEl.style.top = e.clientY + 'px'; if (!this.tip.classList.contains('hidden')) { this.tip.style.left = Math.min(window.innerWidth - 270, e.clientX + 14) + 'px'; this.tip.style.top = Math.min(window.innerHeight - 90, e.clientY + 14) + 'px'; } });
+    window.addEventListener('resize', () => { this.applyUpscaling(); if (this.open === 'upscale') this.render(); });
     $('scr-container').addEventListener('contextmenu', e => e.preventDefault());
+    this.applyUpscaling();
   }
   /* ---------- HUD ---------- */
   refreshHud() { this.hudDirty = true; }
@@ -37,6 +40,7 @@ class UI {
   chat(t) { const log = $('chat-log'), d = document.createElement('div'); d.textContent = t; log.appendChild(d); while (log.children.length > 9) log.removeChild(log.firstChild); setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 1000); }, this.chatOpen ? 60000 : 9000); }
   boss(f) { const b = $('boss'); if (f === null) { b.classList.add('hidden'); return; } b.classList.remove('hidden'); $('boss-fill').style.width = Math.max(0, f * 100) + '%'; }
   tick(dt) {
+    if (!this.upscaleApplied && typeof G !== 'undefined' && G && G.rend) { this.upscaleApplied = true; this.applyUpscaling(); }
     if (this.hudDirty) this.renderHud();
     if (this.open && this.ctx && this.ctx.tile) { const t = this.ctx.tile, sig = JSON.stringify(t.items) + (t.burn > 0 ? 1 : 0) + Math.floor((t.cook || 0) * 2) + Math.floor((t.brew || 0) * 2); if (sig !== this.sig) { this.sig = sig; this.render(); } }
     if (this.open && this.ctx && this.ctx.other) { const sig = JSON.stringify(this.ctx.tile.items) + JSON.stringify(this.ctx.other.items); if (sig !== this.sig) { this.sig = sig; this.render(); } }
@@ -59,7 +63,7 @@ class UI {
   mkGrid(g, cols) { const d = document.createElement('div'); d.className = 'grid'; d.style.gridTemplateColumns = `repeat(${cols},44px)`; for (let i = 0; i < g.arr.length; i++)d.appendChild(this.mkSlot(g, i)); return d; }
   sec(label, el) { const s = document.createElement('div'); s.className = 'sec'; if (label) { const l = document.createElement('div'); l.className = 'lbl'; l.textContent = label; s.appendChild(l); } s.appendChild(el); return s; }
   addPlayerGroups(root) {
-    const P = G.player; const inv = { arr: new Proxy(P.inv, {}), role: 'inv', off: 9 }; // views via sub-array wrapper
+    const P = G.player; const inv = { arr: new Proxy(P.inv, {}), role: 'inv', off: 9 };
     const view = (a, o, n) => new Proxy({}, { get: (t, k) => { if (k === 'length') return n; if (typeof k === 'string' && /^\d+$/.test(k)) return a[o + +k]; return undefined; }, set: (t, k, v) => { if (typeof k === 'string' && /^\d+$/.test(k)) { a[o + +k] = v; return true; } return true; } });
     const gi = { arr: view(P.inv, 9, 27), role: 'inv' }, gh = { arr: view(P.inv, 0, 9), role: 'hot' }; this.groups.push(gi, gh);
     root.appendChild(this.sec('Inventory', this.mkGrid(gi, 9))); const hs = this.sec('Hotbar', this.mkGrid(gh, 9)); hs.style.marginTop = '8px'; root.appendChild(hs); this.pgroups = { inv: gi, hot: gh };
@@ -117,6 +121,7 @@ class UI {
       case 'anvil': this.renderAnvil(root); break;
       case 'enchant': this.renderEnchant(root); break;
       case 'trade': this.renderTrade(root); break;
+      case 'upscale': this.renderUpscale(root); break;
     }
     this.heldEl.innerHTML = ''; if (this.held) { const im = document.createElement('img'); im.src = iconURL(this.held.id); this.heldEl.appendChild(im); if (this.held.n > 1) { const c = document.createElement('div'); c.className = 'cnt'; c.textContent = this.held.n; this.heldEl.appendChild(c); } }
   }
@@ -197,9 +202,78 @@ class UI {
     const box = document.createElement('div'); box.style.minWidth = '320px';
     for (const t of m.trades) {
       const gv = ID[t.give[0]], gt = ID[t.get[0]], has = this.count(gv) >= t.give[1]; const b = document.createElement('button'); b.className = 'cbtn ctbtn'; b.disabled = !has;
-      b.innerHTML = `<img src="${iconURL(gv)}" style="width:26px;vertical-align:middle;image-rendering:pixelated"> ${t.give[1]} ${ITEMS[gv].label} &nbsp;➜&nbsp; <img src="${iconURL(gt)}" style="width:26px;vertical-align:middle;image-rendering:pixelated"> ${t.get[1]} ${ITEMS[gt].label}`;
+      b.innerHTML = `<img src="${iconURL(gv)}" style="width:26px;vertical-align:middle;image-rendering:pixelated"> ${t.give[1]} ${ITEMS[gv].label}  ➜  <img src="${iconURL(gt)}" style="width:26px;vertical-align:middle;image-rendering:pixelated"> ${t.get[1]} ${ITEMS[gt].label}`;
       b.onclick = () => { if (this.count(gv) < t.give[1]) return; this.remove(gv, t.give[1]); const l = G.player.give(mkStack(gt, t.get[1])); if (l) G.spawnItem(G.player.x, G.player.y + 1, G.player.z, l); G.sfx('level'); G.player.addXp(1); this.render(); this.hudDirty = true; }; box.appendChild(b);
     }
     root.appendChild(box); this.addPlayerGroups(root);
+  }
+  /* ---------- upscaling ---------- */
+  loadUpscale() {
+    const def = { scale: 1, filter: 'pixelated', sharpen: 0, uiScale: 1 };
+    try { return Object.assign(def, JSON.parse(localStorage.getItem('ui_upscale') || '{}')); } catch { return def; }
+  }
+  saveUpscale() { try { localStorage.setItem('ui_upscale', JSON.stringify(this.upscale)); } catch { } }
+  setUpscale(patch) {
+    Object.assign(this.upscale, patch); this.saveUpscale(); this.applyUpscaling();
+    if (this.open === 'upscale') this.render();
+  }
+  applyUpscaling() {
+    const { scale, filter, sharpen, uiScale } = this.upscale;
+    const rend = typeof G !== 'undefined' && G && G.rend;
+    const canvas = (rend && (rend.canvas || rend.domElement || (rend.gl && rend.gl.canvas) || (rend.renderer && rend.renderer.domElement))) || document.querySelector('canvas');
+    if (canvas) {
+      canvas.style.imageRendering = filter === 'pixelated' ? 'pixelated' : 'auto';
+      canvas.style.filter = sharpen > 0 ? `contrast(${1 + sharpen * 0.08})` : '';
+    }
+    if (rend) {
+      rend.renderScale = scale; rend.upscaleFilter = filter; rend.sharpen = sharpen;
+      if (typeof rend.setRenderScale === 'function') rend.setRenderScale(scale, filter, sharpen);
+      else if (rend.renderer && typeof rend.renderer.setPixelRatio === 'function') { rend.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * scale); if (typeof rend.resize === 'function') rend.resize(); }
+      else if (typeof rend.resize === 'function') rend.resize();
+    }
+    for (const id of ['hotbar', 'statrow', 'xpbar']) { const el = $(id); if (el) el.style.zoom = uiScale !== 1 ? uiScale : ''; }
+  }
+  renderUpscale(root) {
+    this.title.textContent = 'Upscaling & Display'; const u = this.upscale;
+    const w = window.innerWidth, h = window.innerHeight, rw = Math.max(1, Math.round(w * u.scale)), rh = Math.max(1, Math.round(h * u.scale));
+    const mkBtn = (label, active, fn) => {
+      const b = document.createElement('button'); b.className = 'cbtn'; b.textContent = label;
+      b.style.cssText = active ? 'outline:2px solid #4af;font-weight:bold;margin:2px' : 'margin:2px';
+      b.onclick = () => { G.sfx && G.sfx('click'); fn(); }; return b;
+    };
+    const info = document.createElement('div'); info.style.cssText = 'font-size:12px;color:#444;margin-bottom:8px';
+    info.textContent = `Internal: ${rw}×${rh}  ➜  Display: ${w}×${h} (${Math.round(u.scale * 100)}%)`;
+    root.appendChild(info);
+
+    const presets = document.createElement('div'); presets.className = 'flex';
+    [[0.5, 'Ultra Perf (50%)'], [0.67, 'Performance (67%)'], [0.75, 'Balanced (75%)'], [0.85, 'Quality (85%)'], [1, 'Native (100%)']]
+      .forEach(([v, lbl]) => presets.appendChild(mkBtn(lbl, Math.abs(u.scale - v) < 0.015, () => this.setUpscale({ scale: v }))));
+    root.appendChild(this.sec('Resolution Presets', presets));
+
+    const slRow = document.createElement('div'); slRow.className = 'flex'; slRow.style.alignItems = 'center';
+    const sl = document.createElement('input'); sl.type = 'range'; sl.min = 25; sl.max = 100; sl.step = 5; sl.value = Math.round(u.scale * 100);
+    sl.oninput = () => this.setUpscale({ scale: sl.value / 100 });
+    sl.onkeydown = e => e.stopPropagation(); sl.onkeyup = e => e.stopPropagation();
+    const slVal = document.createElement('span'); slVal.style.cssText = 'font-size:12px;margin-left:8px;min-width:40px'; slVal.textContent = sl.value + '%';
+    slRow.appendChild(sl); slRow.appendChild(slVal);
+    root.appendChild(this.sec('Custom Render Scale', slRow));
+
+    const filt = document.createElement('div'); filt.className = 'flex';
+    filt.appendChild(mkBtn('Nearest (Crisp / Retro)', u.filter === 'pixelated', () => this.setUpscale({ filter: 'pixelated' })));
+    filt.appendChild(mkBtn('Bilinear (Smooth)', u.filter === 'smooth', () => this.setUpscale({ filter: 'smooth' })));
+    root.appendChild(this.sec('Upscale Filter', filt));
+
+    const shRow = document.createElement('div'); shRow.className = 'flex';
+    [0, 1, 2, 3].forEach(v => shRow.appendChild(mkBtn(v === 0 ? 'Off' : `Level ${v}`, u.sharpen === v, () => this.setUpscale({ sharpen: v }))));
+    root.appendChild(this.sec('Sharpening', shRow));
+
+    const hudRow = document.createElement('div'); hudRow.className = 'flex';
+    [[0.75, '75%'], [1, '100%'], [1.25, '125%'], [1.5, '150%']].forEach(([v, lbl]) => hudRow.appendChild(mkBtn(lbl, u.uiScale === v, () => this.setUpscale({ uiScale: v }))));
+    root.appendChild(this.sec('HUD Scale', hudRow));
+
+    const foot = document.createElement('div'); foot.style.marginTop = '10px';
+    foot.appendChild(mkBtn('Reset Defaults', false, () => this.setUpscale({ scale: 1, filter: 'pixelated', sharpen: 0, uiScale: 1 })));
+    foot.appendChild(mkBtn('Done', false, () => this.closeScreen()));
+    root.appendChild(foot);
   }
 }
