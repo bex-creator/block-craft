@@ -170,7 +170,7 @@ class World {
     this.seed = seed | 0; this.dim = dim; this.chunks = new Map(); this.pending = new Set(); this.genQueue = []; this.ticks = new Map(); this.clock = 0;
     this.fetch = opts.fetch || (async () => null); this.mesher = new Mesher(this); this._l = null; this._ring = {}; this.disposed = false; this.noSave = !!opts.noSave;
     const s = this.seed + dim * 1000;
-    this.nz = { c: new Noise(s + 1), h: new Noise(s + 2), m: new Noise(s + 3), r: new Noise(s + 4), t: new Noise(s + 5), u: new Noise(s + 6), a: new Noise(s + 7), b: new Noise(s + 8), e: new Noise(s + 9), v: new Noise(s + 10), w: new Noise(s + 11), g: new Noise(s + 12) };
+    this.nz = { c: new Noise(s + 1), h: new Noise(s + 2), m: new Noise(s + 3), r: new Noise(s + 4), t: new Noise(s + 5), u: new Noise(s + 6), a: new Noise(s + 7), b: new Noise(s + 8), e: new Noise(s + 9), v: new Noise(s + 10), w: new Noise(s + 11), g: new Noise(s + 12), q: new Noise(s + 13), k: new Noise(s + 14) };
     this.onMesh = null; this.onUnload = null; this.onGen = null; this.onChange = null; this.onSave = null; this.onDrop = null; this.onSpill = null; this.onDispense = null;
     this.rs = null; const rr = rng32(this.seed + 4242); const ang = rr() * Math.PI * 2, dist = 14 + rr() * 6; this.sh = { cx: Math.round(Math.cos(ang) * dist), cz: Math.round(Math.sin(ang) * dist) };
     this.stats = { gen: 0, mesh: 0 };
@@ -348,6 +348,7 @@ class World {
   surfaceY(x, z) { for (let y = WH - 1; y > 0; y--) { const id = this.get(x, y, z); if (id && (SOL[id] && !BLOCKS[id].cut || id === WATER || id === LAVA)) return y + 1; } return SEA + 1; }
   /* ----- light ----- */
   relight(c) {
+
     const B = c.blocks, L = c.light, hm = c.hm; L.fill(0);
     for (let z = 0; z < 16; z++)for (let x = 0; x < 16; x++) { let y = WH - 1; for (; y >= 0; y--) { const i = (y << 8) | (z << 4) | x; if (LBK[B[i]]) break; L[i] = 0xF0; } hm[z * 16 + x] = y; }
     const qs = [], qb = [];
@@ -488,10 +489,22 @@ class World {
     for (let z = 0; z < 16; z++)for (let x = 0; x < 16; x++) { const wx = c.cx * 16 + x, wz = c.cz * 16 + z; c.biome[z * 16 + x] = this.biomeOf(wx, wz, this.colH(wx, wz)); }
   }
   colH(x, z) {
-    const n = this.nz, cont = n.c.fbm2(x / 450, z / 450, 3) * 1.35; let h = SEA + 7 + cont * 30;
-    h += n.h.fbm2(x / 70, z / 70, 3) * 9 * clamp(cont + .5, .15, 1);
-    const mt = Math.max(0, n.m.fbm2(x / 260, z / 260, 3) * 1.5 - .05); h += mt * mt * 120 * clamp((cont + .1) * 2.5, 0, 1);
-    const r = Math.abs(n.r.fbm2(x / 320, z / 320, 2)); if (r < .05 && cont > -.2) { const k = 1 - r / .05; h = lerp(h, SEA - 2.5, k * k * (3 - 2 * k)); }
+    const n = this.nz;
+    // Gentle domain warping breaks up repetitive hills while keeping the height field continuous across chunks.
+    const wx = x + n.q.n2(x / 220, z / 220) * 26;
+    const wz = z + n.k.n2(x / 220 + 37, z / 220 - 23) * 26;
+    const cont = n.c.fbm2(x / 520, z / 520, 4) * 1.25;
+    let h = SEA + 7 + cont * 31;
+    const land = clamp(cont + .5, .15, 1);
+    h += n.h.fbm2(wx / 72, wz / 72, 4) * 11 * land;
+    const mt = Math.max(0, n.m.fbm2(x / 250, z / 250, 4) * 1.48 - .04);
+    const mountainMask = clamp((cont + .12) * 2.4, 0, 1);
+    const ridge = 1 - Math.abs(n.k.fbm2(wx / 175, wz / 175, 3));
+    h += mt * mt * 112 * mountainMask;
+    h += Math.pow(clamp(ridge, 0, 1), 2.7) * mt * 38 * mountainMask;
+    h += n.q.fbm2(wx / 22, wz / 22, 2) * 1.15 * clamp(cont + .35, .1, 1);
+    const r = Math.abs(n.r.fbm2(x / 320, z / 320, 3));
+    if (r < .045 && cont > -.2) { const k = 1 - r / .045; h = lerp(h, SEA - 2.5, k * k * (3 - 2 * k)); }
     return clamp(h, 2, WH - 10);
   }
   climate(x, z) { return [clamp(this.nz.t.fbm2(x / 420, z / 420, 2) * 1.8, -1, 1), clamp(this.nz.u.fbm2(x / 360, z / 360, 2) * 1.8, -1, 1)]; }
@@ -517,7 +530,9 @@ class World {
         case 7: topB = ID.grass; break;
       }
       if (bi !== 0 && bi !== 1 && h < SEA) { topB = subB = h > SEA - 3 ? ID.sand : ID.dirt; }
-      const ent = nz.e.n2(wx / 70, wz / 70) > .3, rav = nz.w.n2(wx / 400, wz / 400) > .2 ? Math.abs(nz.v.n2(wx / 150, wz / 150)) : 1;
+      const ent = nz.e.n2(wx / 70, wz / 70) > .3;
+      const mouth = nz.q.n2(wx / 115, wz / 115) > .46;
+      const rav = nz.w.n2(wx / 400, wz / 400) > .2 ? Math.abs(nz.v.n2(wx / 150, wz / 150)) : 1;
       const maxY = Math.max(h, SEA);
       for (let y = 0; y <= maxY; y++) {
         const i = I(x, y, z); let id;
@@ -525,12 +540,16 @@ class World {
         else if (y > h) id = (y === SEA && cold) ? ID.ice : WATER;
         else {
           const d = h - y; let carve = false;
-          if (y > 3 && y < h) {
-            const near = d < 5; if (!(near && !ent) && !(h < SEA && d < 7)) {
-              const a = nz.a.n3(wx / 34, y / 22, wz / 34), bb = nz.b.n3(wx / 34 + 100, y / 22, wz / 34 + 100);
-              if (a * a + bb * bb < .0075) carve = true; else if (!near && y < h - 8 && nz.b.n3(wx / 55, y / 26, wz / 55) > .6) carve = true;
+          if (y > 4 && y < h) {
+            const near = d < 5;
+            if ((!near || ent || mouth) && !(h < SEA && d < 7)) {
+              const a = nz.a.n3(wx / 32, y / 20, wz / 32);
+              const b = nz.b.n3((wx + 137) / 32, (y + 53) / 20, (wz - 91) / 32);
+              const tunnel = a * a + b * b < .014;
+              const chamber = d > 11 && nz.k.n3((wx - 211) / 74, (y + 37) / 43, (wz + 119) / 74) > .48;
+              if (tunnel || chamber) carve = true;
             }
-            if (!carve && y >= 14 && h > SEA + 2 && rav < .013 * clamp((y - 12) / 50, .2, 1)) carve = true;
+            if (!carve && y >= 14 && h > SEA + 2 && rav < .016 * clamp((y - 12) / 50, .2, 1)) carve = true;
           }
           if (carve) id = y <= 9 ? LAVA : 0;
           else id = d === 0 ? topB : d <= 3 ? subB : (y < 12 + (hash3(wx, y, wz, 3) * 4 | 0) ? DEEP : STONE);
