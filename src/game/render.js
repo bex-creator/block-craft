@@ -772,8 +772,7 @@ class Renderer {
   constructor(canvas) {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.gl = canvas;
     this.up = { mode: 'off', scale: 1, sharp: .5 }; this.upRT = null; this.OW = 1; this.OH = 1; this.wet = 0;
-    // EASU/RCAS only use GLSL ES 1.00 features, so WebGL 1 (common on low-end devices) works too; only the render-target size matters
-    this.upCaps = (r.capabilities.maxTextureSize || 0) >= 2048 ? { ok: true, reason: '' } : { ok: false, reason: 'requires render targets of at least 2048px' };
+    this.upCaps = r.capabilities.isWebGL2 && (r.capabilities.maxTextureSize || 0) >= 2048 ? { ok: true, reason: '' } : { ok: false, reason: 'requires WebGL 2 with at least 2048px render targets' };
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(70, 1, 0.06, 700); this.scene.add(this.cam);
     this.gSolid = new THREE.Group(); this.gTrans = new THREE.Group(); this.gFx = new THREE.Group(); this.scene.add(this.gSolid, this.gTrans, this.gFx);
     const atlasCanvas = buildAtlas();
@@ -865,7 +864,7 @@ class Renderer {
   upInfo() {
     if (!this.upCaps.ok) return 'Upscaling unavailable on this device: ' + this.upCaps.reason + '.';
     if (this.up.mode === 'off') return 'Native resolution — upscaler disabled. When enabled the method is an FSR 1.0-style spatial upscaler (EASU edge-adaptive scaling + RCAS sharpening). It uses no temporal history, so there is no ghosting.';
-    return `Method: FSR 1.0-style spatial upscaler (EASU + RCAS, ${this.r.capabilities.isWebGL2 ? 'WebGL 2' : 'WebGL 1'}) · rendering ${this.W}×${this.H} → output ${this.OW}×${this.OH} (${Math.round(this.up.scale * 100)}% scale). HUD & text are drawn by the browser at full output resolution. DLSS / FSR 2+ / TAA are not available in WebGL.`;
+    return `Method: FSR 1.0-style spatial upscaler (EASU + RCAS, WebGL 2) · rendering ${this.W}×${this.H} → output ${this.OW}×${this.OH} (${Math.round(this.up.scale * 100)}% scale). HUD & text are drawn by the browser at full output resolution. DLSS / FSR 2+ / TAA are not available in WebGL.`;
   }
   runUpscale(src) {
     const r = this.r, e = this.easuMat.uniforms; e.tIn.value = src.texture; e.uInSize.value.set(src.width, src.height); e.uOutSize.value.set(this.OW, this.OH); this.fsMesh.material = this.easuMat;
@@ -873,21 +872,14 @@ class Renderer {
     r.setRenderTarget(null); r.render(this.fsScene, this.fsCam);
   }
   resize() {
-    const upOn = this.up.mode !== 'off'; let ow, oh, w, h;
-    if (upOn) {
-      // The output canvas follows the preset's own pixel ratio (capped at native), so Low (0.75) stays cheap instead of jumping to full native res.
-      // The scene then renders at output x scale, which is always fewer pixels than the same preset with upscaling off.
-      const maxT = this.r.capabilities.maxTextureSize || 2048, outPR = Math.min((window.devicePixelRatio || 1) * Math.min(this.P.pr, 1), 2);
-      ow = clamp(Math.floor(window.innerWidth * outPR), 2, maxT); oh = clamp(Math.floor(window.innerHeight * outPR), 2, maxT);
-      w = Math.max(2, Math.round(ow * this.up.scale)); h = Math.max(2, Math.round(oh * this.up.scale));
-    }
+    const upOn = this.up.mode !== 'off', nat = Math.min(window.devicePixelRatio || 1, 2); let ow, oh, w, h;
+    if (upOn) { ow = Math.max(2, Math.floor(window.innerWidth * nat)); oh = Math.max(2, Math.floor(window.innerHeight * nat)); w = Math.max(2, Math.round(ow * this.up.scale)); h = Math.max(2, Math.round(oh * this.up.scale)); }
     else { const dpr = Math.min((window.devicePixelRatio || 1) * this.P.pr, 2); ow = w = Math.max(2, Math.floor(window.innerWidth * dpr)); oh = h = Math.max(2, Math.floor(window.innerHeight * dpr)); }
     this.r.setPixelRatio(1); this.r.setSize(ow, oh, false); this.OW = ow; this.OH = oh; this.W = w; this.H = h; this.cam.aspect = ow / oh; this.cam.updateProjectionMatrix();
     if (this.upRT) { this.upRT.lo.dispose(); this.upRT.mid.dispose(); this.upRT = null; }
     if (upOn) {
       const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: true, stencilBuffer: false };
-      // 4x MSAA is a real cost on weak GPUs, and the non-upscaled path has no AA at all, so only the High preset at mild scales gets it (post-FX presets use FXAA in the composite instead)
-      const lo = new THREE.WebGLRenderTarget(w, h, o); if (!this.P.post && this.preset === 'high' && this.up.scale >= 1 / 1.5) lo.samples = 4;
+      const lo = new THREE.WebGLRenderTarget(w, h, o); if (!this.P.post) lo.samples = 4; // MSAA at the internal resolution (post-FX presets use FXAA in the composite instead)
       this.upRT = { lo, mid: new THREE.WebGLRenderTarget(ow, oh, Object.assign({}, o, { depthBuffer: false })) };
     }
     if (this.postRT) {
