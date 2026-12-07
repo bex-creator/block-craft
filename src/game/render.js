@@ -124,6 +124,18 @@ uniform float uUltra; uniform float uRain; uniform float uWet; uniform float uDa
 uniform float uTime; uniform vec2 uAtlasTexel; uniform vec2 uTileSize;
 varying vec2 vUv; varying vec4 vL; varying vec3 vW; varying float vSway;
 
+// Constant-index lookups keep this shader compatible with WebGL 1 drivers,
+// which often reject dynamically-indexed uniform arrays in fragment shaders.
+vec3 tintAt(float i){
+  if(i<0.5) return uTints[0];  if(i<1.5) return uTints[1];
+  if(i<2.5) return uTints[2];  if(i<3.5) return uTints[3];
+  if(i<4.5) return uTints[4];  if(i<5.5) return uTints[5];
+  if(i<6.5) return uTints[6];  if(i<7.5) return uTints[7];
+  if(i<8.5) return uTints[8];  if(i<9.5) return uTints[9];
+  if(i<10.5) return uTints[10]; if(i<11.5) return uTints[11];
+  if(i<12.5) return uTints[12]; if(i<13.5) return uTints[13];
+  if(i<14.5) return uTints[14]; return uTints[15];
+}
 float hash21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vnoise2(vec2 p){
   vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
@@ -141,7 +153,7 @@ void main(){
   float ti=floor(vL.w*15.0+0.5); vec3 col=t.rgb;
   if(ti>0.5){
     float part=ti>7.5?1.0:0.0;
-    vec3 tc=uTints[int(clamp(ti-part*7.0,0.0,15.0))];
+    vec3 tc=tintAt(clamp(ti-part*7.0,0.0,15.0));
     float m=part>0.5?step(t.r+0.001,t.g):1.0;
     col*=mix(vec3(1.0),tc,m);
   }
@@ -709,7 +721,7 @@ class PuddleSystem {
   constructor(R) {
     this.R = R; this.NP = 128; this.CPP = 16; this.OUT = 76; this.t = 0; this.spawnAcc = 0; this.chk = 0; this.chkI = 0; this.splashAcc = 0; this.lastW = null; this.active = 0;
     const NC = this.NP * this.CPP, NV = NC * 4; this.pos = new Float32Array(NV * 3); this.dat = new Float32Array(NV * 4); this.st = new Float32Array(NV * 4);
-    const idx = new Uint32Array(NC * 6); for (let i = 0; i < NC; i++) { const v = i * 4; idx.set([v, v + 1, v + 2, v, v + 2, v + 3], i * 6); }
+    const idx = new Uint16Array(NC * 6); for (let i = 0; i < NC; i++) { const v = i * 4; idx.set([v, v + 1, v + 2, v, v + 2, v + 3], i * 6); }
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aData', new THREE.BufferAttribute(this.dat, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aState', new THREE.BufferAttribute(this.st, 4).setUsage(THREE.DynamicDrawUsage)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     this.mat = new THREE.ShaderMaterial({ vertexShader: PUDDLE_VS, fragmentShader: PUDDLE_FS, uniforms: Object.assign({}, R.U, { uPRain: { value: 0 } }), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -1172,3 +1184,6 @@ class Renderer {
     r.setRenderTarget(target); r.autoClear = false; r.clearDepth(); r.render(this.handScene, this.handCam); r.autoClear = ac;
   }
 }
+
+// Keep the renderer reachable when this file is loaded as an ES module.
+if (typeof globalThis !== 'undefined') globalThis.Renderer = Renderer;
