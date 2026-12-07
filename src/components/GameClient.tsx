@@ -14,7 +14,7 @@ let started = false;
 function load(src: string): Promise<void> {
   return new Promise((res, rej) => {
     const s = document.createElement("script");
-    s.src = `/game/${src}?v=3`;
+    s.src = `./game/${src}?v=3`;
     s.async = false;
     s.onload = () => res();
     s.onerror = () => rej(new Error("failed to load " + src));
