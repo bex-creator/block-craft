@@ -1,0 +1,2 @@
+process.env.FILES = 'utils.js,blocks.js,blocks_ext.js,recipes.js,content_ext.js,world.js,biomes.js,worldgen.js,structures.js,terrain_ext.js,structures_ext.js,redstone.js,render.js,entities.js,mobmodels.js,mobs.js,player.js,ui.js,save.js,net.js,audio.js,redstone_ext.js,life_ext.js,main.js,net_ext.js,fx_ext.js';
+try { const X = require('./harness.cjs'); console.log('FULL LOAD OK', typeof X.World); process.exit(0); } catch (e) { console.log('LOAD ERROR:', e.stack.split('\n').slice(0, 6).join('\n')); process.exit(1); }
