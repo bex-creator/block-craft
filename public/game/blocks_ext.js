@@ -150,6 +150,7 @@ T('mushroom_stem', p => { p.fill('#e4dccc', 6); for (let x = 2; x < 16; x += 5) 
 T('red_mushroom_block', p => { p.fill('#c42a22', 8); for (let i = 0; i < 6; i++) blob(p, '#f4f0e8', p.r() * 13 | 0, p.r() * 13 | 0, 3, 3, 1); });
 T('brown_mushroom_block', p => { p.fill('#8a6440', 8); for (let i = 0; i < 4; i++) blob(p, '#b08a5c', p.r() * 13 | 0, p.r() * 13 | 0, 3, 3, 1); });
 NSB('mushroom_stem', .2, 'axe', 'wood', { drop: null }); NSB('red_mushroom_block', .2, 'axe', 'wood', { drop: 'red_mushroom' }); NSB('brown_mushroom_block', .2, 'axe', 'wood', { drop: 'brown_mushroom' });
+RETEX.apply(); // apply imported texture pack after extended textures
 /* ---------- finalise tables for everything added here ---------- */
 for (let i = NB0; i < nextB; i++) { const b = BLOCKS[i]; OPQ[i] = b.op ? 1 : 0; LBK[i] = b.lb ? 1 : 0; EMT[i] = b.em || 0; SOL[i] = b.solid ? 1 : 0; if (ITEMS[i] && ITEMS[i].name !== 'bedrock') ITEM_LIST.push(ITEMS[i]); }
 NB = nextB;
