@@ -418,6 +418,1949 @@ function describe(it) {
   return 'Crafting material';
 }
 
+
+/* ---------- imported 16x16 texture pack ---------- */
+const RETEX = (() => {
+  function createSeededRandom(seed) {
+    let s = (seed >>> 0) || 1;
+    return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  function pick(arr, rand) { return arr[Math.floor(rand() * arr.length)]; }
+  function hexToRgb(hex) {
+    const h = hex.replace('#', ''); const n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgbToHex(r, g, b) {
+    const clamp8 = v => Math.max(0, Math.min(255, Math.round(v)));
+    return '#' + [clamp8(r), clamp8(g), clamp8(b)].map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+  function shadeHex(hex, factor) { const [r, g, b] = hexToRgb(hex); return rgbToHex(r * factor, g * factor, b * factor); }
+  function mixHex(a, b, t) {
+    const [r1, g1, b1] = hexToRgb(a), [r2, g2, b2] = hexToRgb(b);
+    return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+  }
+  function px(ctx, x, y, color) { if (x < 0 || x >= 16 || y < 0 || y >= 16) return; ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); }
+  function rect(ctx, x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+  function drawAscii(ctx, rows, palette) {
+    for (let y = 0; y < rows.length && y < 16; y++) {
+      const row = rows[y];
+      for (let x = 0; x < row.length && x < 16; x++) {
+        const ch = row[x]; if (ch !== '.' && ch !== ' ' && palette[ch]) px(ctx, x, y, palette[ch]);
+      }
+    }
+  }
+
+  const WOOD_PALETTES = {
+      Oak:      { id: 'oak',      plank: ['#b8945f', '#ad8853', '#c29f6a', '#a17c48'], seam: '#6d502b', bark: ['#6b5132', '#5c4429', '#775b39', '#4c3720'], ring: '#c4a16c', leaves: ['#4c8a28', '#5ba032', '#3f7620', '#68b03c'] },
+      Spruce:   { id: 'spruce',   plank: ['#755534', '#6a4b2d', '#82603c', '#5d4126'], seam: '#3f2a17', bark: ['#3b2615', '#472f1a', '#2e1d0f', '#523820'], ring: '#8a6740', leaves: ['#36593a', '#426b46', '#2a472e', '#4f7a53'] },
+      Birch:    { id: 'birch',    plank: ['#d4c79a', '#c9bb8d', '#dfd3a8', '#bdb082'], seam: '#8c7f57', bark: ['#e6e4de', '#d6d4ce', '#f0eee8', '#c7c5bf'], birchSpots: true, ring: '#d4c79a', leaves: ['#5d8f44', '#6da152', '#4d7a36', '#7cb35f'] },
+      Jungle:   { id: 'jungle',   plank: ['#a87754', '#9c6c4a', '#b5835f', '#8f6141'], seam: '#613d25', bark: ['#59462b', '#4d3b23', '#665234', '#4d5c28'], ring: '#ad7c58', leaves: ['#3f8f24', '#4ca62d', '#33781c', '#5cb839'] },
+      Acacia:   { id: 'acacia',   plank: ['#b56134', '#a6562b', '#c46c3d', '#964b24'], seam: '#632f14', bark: ['#69645c', '#5c5750', '#78726a', '#4f4b45'], ring: '#ba6336', leaves: ['#619929', '#71ad32', '#50821f', '#81bf3d'] },
+      'Dark Oak': { id: 'dark_oak', plank: ['#4a2f19', '#3f2714', '#57381f', '#362010'], seam: '#211207', bark: ['#382616', '#2e1e10', '#45301d', '#24170c'], ring: '#593b21', leaves: ['#386e1f', '#448027', '#2c5917', '#519130'] },
+      Cherry:   { id: 'cherry',   isNew: true, plank: ['#ebb6b2', '#e0a7a2', '#f5c7c4', '#d49892'], seam: '#a86b66', bark: ['#3b242c', '#472c36', '#2e1b22', '#543540'], ring: '#e8b3ae', leaves: ['#f299bf', '#faaecd', '#e37ea9', '#ffd1e3'] },
+      Mangrove: { id: 'mangrove', isNew: true, plank: ['#7d3632', '#702e2a', '#8c403b', '#612521'], seam: '#421512', bark: ['#574437', '#4a382c', '#665142', '#3d2d23'], ring: '#8a3e3a', leaves: ['#4c7a26', '#5a8f2e', '#3e661d', '#6ba339'] },
+      'Pale Oak': { id: 'pale_oak', isNew: true, plank: ['#ded8cf', '#d1cbc2', '#ebe6de', '#c4beb4'], seam: '#968f84', bark: ['#5e5a55', '#524e4a', '#6e6963', '#c9c4bc'], ring: '#ded7cd', leaves: ['#768274', '#859183', '#657063', '#96a393'] },
+      Poplar:   { id: 'poplar',   isNew: true, plank: ['#cfa868', '#c29b5b', '#dbb576', '#b38c4e'], seam: '#7d5d2d', bark: ['#7c786e', '#6e6a61', '#8c887d', '#5c5850'], ring: '#d4b072', leaves: ['#e6bf27', '#f5d142', '#cfa617', '#ffe26e'] }
+    };
+function drawNoise(ctx, colors, seed, strata = 0) {
+  const rand = createSeededRandom(seed);
+  for (let y = 0; y < 16; y++) {
+    let cur = pick(colors, rand);
+    for (let x = 0; x < 16; x++) {
+      if (!strata || rand() > strata) cur = pick(colors, rand);
+      px(ctx, x, y, cur);
+    }
+  }
+}
+
+function drawStone(ctx, seed = 404) {
+  drawNoise(ctx, ['#7d7d7d', '#868686', '#757575', '#8f8f8f', '#6b6b6b', '#7f7f7f'], seed, 0.35);
+}
+
+function drawDirt(ctx, seed = 101) {
+  const rand = createSeededRandom(seed);
+  const browns = ['#866043', '#866043', '#79553a', '#966c4a', '#6b4a32', '#593d29', '#a07452'];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const r = rand();
+      px(ctx, x, y, r < 0.045 ? (r < 0.022 ? '#8b8b8b' : '#6f6f6f') : pick(browns, rand));
+    }
+  }
+}
+
+function drawGrassTop(ctx, seed = 202) {
+  drawNoise(ctx, ['#5da832', '#5da832', '#66b538', '#539b2b', '#71c142', '#4a8e25', '#78c948'], seed);
+}
+
+function drawGrassSide(ctx, seed = 303) {
+  drawDirt(ctx, seed);
+  const rand = createSeededRandom(seed + 77);
+  const overhang = [3, 4, 3, 2, 4, 5, 3, 2, 3, 4, 3, 2, 4, 5, 3, 3];
+  const greens = ['#5da832', '#66b538', '#539b2b', '#71c142', '#4a8e25'];
+  const darks = ['#468523', '#3e771f', '#4e9128'];
+  for (let x = 0; x < 16; x++) {
+    const d = overhang[x];
+    for (let y = 0; y < d; y++) px(ctx, x, y, y === d - 1 ? pick(darks, rand) : pick(greens, rand));
+    if (d < 16) px(ctx, x, d, '#543925');
+  }
+}
+
+function drawDirtPathTop(ctx) {
+  drawNoise(ctx, ['#9c844a', '#a88f52', '#8c753f', '#b39a5b', '#7d6736'], 111, 0.25);
+}
+
+function drawDirtPathSide(ctx) {
+  drawDirt(ctx, 112);
+  const rand = createSeededRandom(113);
+  for (let x = 0; x < 16; x++) {
+    px(ctx, x, 0, rand() < 0.5 ? '#b39a5b' : '#a88f52');
+    px(ctx, x, 1, rand() < 0.5 ? '#a88f52' : '#9c844a');
+    px(ctx, x, 2, rand() < 0.5 ? '#8c753f' : '#7d6736');
+    px(ctx, x, 3, '#5c4028');
+  }
+}
+
+function drawCobblestone(ctx, seed = 1001, mossy = false) {
+  const rand = createSeededRandom(seed);
+  drawNoise(ctx, ['#757575', '#828282', '#8e8e8e', '#696969', '#969696'], seed);
+  const cobbles = [
+    [0, 0, 6, 4], [6, 0, 5, 5], [11, 0, 5, 4],
+    [0, 4, 4, 4], [4, 5, 6, 4], [10, 4, 6, 5],
+    [0, 8, 5, 4], [5, 9, 6, 4], [11, 9, 5, 4],
+    [0, 12, 6, 4], [6, 13, 5, 3], [11, 13, 5, 3]
+  ];
+  cobbles.forEach(([cx, cy, cw, ch]) => {
+    for (let y = cy; y < cy + ch && y < 16; y++) {
+      for (let x = cx; x < cx + cw && x < 16; x++) {
+        if (x === cx + cw - 1 || y === cy + ch - 1) px(ctx, x, y, mossy && rand() < 0.55 ? '#3e6126' : '#4a4a4a');
+        else if (x === cx && y === cy) px(ctx, x, y, '#a8a8a8');
+        else if (y === cy || x === cx) px(ctx, x, y, mossy && rand() < 0.35 ? '#5b8a36' : '#999999');
+      }
+    }
+  });
+  if (mossy) {
+    for (let i = 0; i < 36; i++) {
+      const mx = Math.floor(rand() * 16), my = Math.floor(rand() * 16);
+      px(ctx, mx, my, pick(['#4d782d', '#5c8c38', '#3c6122', '#6fa346'], rand));
+    }
+  }
+}
+
+function drawStoneBricks(ctx, seed = 1011, palette = ['#787878', '#828282', '#707070', '#8a8a8a'], mortar = '#474747', hi = '#9c9c9c') {
+  const rand = createSeededRandom(seed);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const hm = y === 7 || y === 15;
+      const vm = (y < 8 && x === 15) || (y >= 8 && x === 7);
+      const isHi = y === 0 || y === 8 || (y < 8 && x === 0) || (y >= 8 && x === 8);
+      px(ctx, x, y, (hm || vm) ? mortar : (isHi ? hi : pick(palette, rand)));
+    }
+  }
+}
+
+function drawBricks(ctx, seed = 1021, clay = ['#9c4738', '#ab5241', '#8f3f31', '#b55b48'], mortar = '#c9c3b8') {
+  const rand = createSeededRandom(seed);
+  for (let y = 0; y < 16; y++) {
+    const offset = (Math.floor(y / 4) % 2) * 4;
+    const my = y % 4 === 3;
+    for (let x = 0; x < 16; x++) {
+      const mx = (x + offset) % 8 === 7;
+      if (my || mx) px(ctx, x, y, mortar);
+      else if (y % 4 === 0) px(ctx, x, y, shadeHex(clay[1], 1.12));
+      else px(ctx, x, y, pick(clay, rand));
+    }
+  }
+}
+
+function drawSandstone(ctx, red = false, face = 'side') {
+  const base = red ? ['#b85e22', '#c46929', '#ab541c', '#cf7332'] : ['#dcd1a4', '#e3d8ad', '#cfc395', '#eadfba'];
+  const dark = red ? '#8c4213' : '#b5a87a';
+  const rand = createSeededRandom(red ? 221 : 220);
+  drawNoise(ctx, base, red ? 222 : 223, 0.3);
+  if (face === 'side') {
+    for (let x = 0; x < 16; x++) {
+      px(ctx, x, 0, shadeHex(base[3], 1.06));
+      px(ctx, x, 2, dark);
+      px(ctx, x, 3, base[0]);
+      if (x % 4 === 0) { px(ctx, x, 1, dark); px(ctx, x, 2, dark); }
+    }
+  } else if (face === 'top') {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      if (x === 0 || y === 0 || x === 15 || y === 15) px(ctx, x, y, dark);
+    }
+  }
+}
+
+function drawPurpur(ctx) {
+  const rand = createSeededRandom(310);
+  const tones = ['#a674a6', '#b382b3', '#996699', '#bd8fbd'];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const seam = x === 7 || x === 15 || y === 7 || y === 15;
+      const hi = x === 0 || x === 8 || y === 0 || y === 8;
+      px(ctx, x, y, seam ? '#694069' : (hi ? '#cc9ecc' : pick(tones, rand)));
+    }
+  }
+}
+
+function drawObsidian(ctx, seed = 901) {
+  const rand = createSeededRandom(seed);
+  drawNoise(ctx, ['#0c0a14', '#120f1c', '#181426', '#100c18', '#1e1830'], seed);
+  const facets = ['#2b2042', '#3a2957', '#4a326b', '#231936'];
+  for (let i = 0; i < 24; i++) {
+    const cx = Math.floor(rand() * 16), cy = Math.floor(rand() * 16);
+    px(ctx, cx, cy, pick(facets, rand));
+    if (cx + 1 < 16 && rand() < 0.65) px(ctx, cx + 1, cy, '#241a38');
+  }
+}
+
+function drawBlackstone(ctx, top = false) {
+  const rand = createSeededRandom(top ? 945 : 941);
+  const tones = ['#1a1920', '#232129', '#2b2933', '#363440', '#131217'];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      if (top) {
+        const d = Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)));
+        px(ctx, x, y, (d === 7 || d === 4 || d === 1) ? (rand() < 0.55 ? '#100f14' : '#3f3d4a') : pick(tones, rand));
+      } else {
+        px(ctx, x, y, (y % 4 === 0 && rand() < 0.55) ? '#0e0d12' : pick(tones, rand));
+      }
+    }
+  }
+}
+
+function drawDeepslate(ctx, top = false) {
+  const rand = createSeededRandom(top ? 975 : 971);
+  const slates = ['#323238', '#3c3c44', '#484852', '#545460', '#27272c'];
+  for (let y = 0; y < 16; y++) {
+    let row = pick(slates, rand);
+    for (let x = 0; x < 16; x++) {
+      if (top) {
+        const r = Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)));
+        px(ctx, x, y, rand() < 0.25 ? '#595966' : (r % 2 === 0 ? '#45454f' : '#313138'));
+      } else {
+        if (rand() < 0.35) row = pick(slates, rand);
+        px(ctx, x, y, (y % 3 === 0 && rand() < 0.45) ? '#202026' : row);
+      }
+    }
+  }
+}
+
+function drawMagma(ctx, glowOnly = false) {
+  if (glowOnly) rect(ctx, 0, 0, 16, 16, '#000000');
+  else drawNoise(ctx, ['#241111', '#301614', '#3d1c18', '#1a0c0c'], 991);
+  const veins = [
+    [1,3,1],[2,3,2],[3,4,3],[4,4,2],[5,5,1],[6,5,2],[7,4,3],[8,4,2],[9,3,1],[10,3,2],[11,2,3],[12,2,1],[13,3,2],[14,4,1],
+    [4,5,1],[4,6,2],[4,7,3],[3,8,2],[2,9,1],[1,10,2],[4,8,1],[5,9,2],[6,9,3],[7,10,3],[8,10,2],[9,11,1],[10,11,2],[11,12,3],[12,12,2],[13,13,1],
+    [10,6,1],[11,6,2],[11,7,3],[12,8,2],[13,9,1],[10,8,2],[9,9,1],[6,12,1],[7,13,2],[8,13,3],[8,14,1],[2,13,2],[3,14,1]
+  ];
+  const lava = ['#a82607', '#e3550b', '#ff9914', '#fff066'];
+  veins.forEach(([x, y, s]) => px(ctx, x, y, lava[s]));
+}
+
+function drawGlass(ctx, tintHex = null, isIce = false) {
+  if (isIce) {
+    drawNoise(ctx, ['#8cb8f5', '#9bc2fa', '#7daaed', '#a9cdfc'], 512, 0.3);
+    // Diagonal ice sheen streaks
+    [[2,3],[3,2],[4,1],[10,7],[11,6],[12,5],[5,12],[6,11],[7,10]].forEach(([x, y]) => px(ctx, x, y, '#d9ebff'));
+    return;
+  }
+  if (tintHex) {
+    const [r, g, b] = hexToRgb(tintHex);
+    ctx.fillStyle = `rgba(${r},${g},${b},0.46)`;
+    ctx.fillRect(0, 0, 16, 16);
+  } else {
+    ctx.clearRect(0, 0, 16, 16);
+    ctx.fillStyle = 'rgba(210,242,255,0.14)';
+    ctx.fillRect(1, 1, 14, 14);
+  }
+  const border = tintHex ? shadeHex(tintHex, 0.78) : '#a8d6e6';
+  const hiEdge = tintHex ? mixHex(tintHex, '#ffffff', 0.45) : '#e6f8ff';
+  const inner = tintHex ? mixHex(tintHex, '#ffffff', 0.52) : '#f2fcff';
+  for (let i = 0; i < 16; i++) {
+    px(ctx, i, 0, border); px(ctx, i, 15, border);
+    px(ctx, 0, i, border); px(ctx, 15, i, border);
+  }
+  // Crisp inner corner bevels
+  px(ctx, 1, 1, hiEdge); px(ctx, 2, 1, hiEdge); px(ctx, 1, 2, hiEdge);
+  px(ctx, 14, 14, border); px(ctx, 13, 14, border); px(ctx, 14, 13, border);
+  // Classic Minecraft glass diagonal glint pixels
+  [[2,4],[3,3],[4,2],[3,4],[11,13],[12,12],[13,11]].forEach(([x, y]) => px(ctx, x, y, inner));
+}
+
+function drawGlowstone(ctx, glowOnly = false) {
+  const rand = createSeededRandom(555);
+  if (glowOnly) rect(ctx, 0, 0, 16, 16, '#000000');
+  const tones = ['#7a521f', '#ab792e', '#d9a441', '#f7cf60', '#fff1a8', '#fffce0'];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const isCrack = ((x * 3 + y * 5) % 11 === 0) || (x === 0 && y % 3 === 0);
+      if (glowOnly) {
+        if (!isCrack && rand() > 0.35) px(ctx, x, y, pick(tones.slice(2), rand));
+      } else {
+        px(ctx, x, y, isCrack ? '#613e14' : pick(tones, rand));
+      }
+    }
+  }
+}
+
+function drawSoulSand(ctx) {
+  drawNoise(ctx, ['#4a382d', '#544033', '#3d2e24', '#5e483a'], 609);
+  // Iconic spooky embedded soul faces
+  [[3,3],[4,3],[6,3],[7,3],[4,5],[5,5],[6,5],[4,6],[6,6],
+   [10,9],[11,9],[13,9],[14,9],[11,11],[12,11],[13,11],[11,12],[13,12]].forEach(([x, y]) => px(ctx, x, y, '#261b14'));
+}
+
+function drawOre(ctx, baseType, shades, seed, ancient = false, top = false) {
+  if (ancient) {
+    const rand = createSeededRandom(seed);
+    if (top) {
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const d = Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)));
+        px(ctx, x, y, d % 2 === 0 ? '#6e564a' : '#4a3830');
+      }
+    } else {
+      drawNoise(ctx, ['#5e493f', '#6b5348', '#4f3c33', '#786054'], seed, 0.3);
+      for (let x = 0; x < 16; x++) { px(ctx, x, 0, '#3b2c25'); px(ctx, x, 15, '#3b2c25'); px(ctx, x, 7, '#47362e'); }
+    }
+    return;
+  }
+  if (baseType === 'nether') drawNoise(ctx, ['#6b2d2b', '#7a3533', '#5c2422', '#873d3b', '#4f1e1c'], seed);
+  else if (baseType === 'deepslate') drawDeepslate(ctx, false);
+  else drawStone(ctx, seed);
+
+  const gems = [
+    [2,2,1],[3,2,2],[4,2,0],[2,3,2],[3,3,3],[4,3,1],[3,4,0],
+    [10,3,1],[11,3,2],[12,3,1],[11,4,3],[12,4,2],[13,4,0],
+    [5,7,1],[6,7,3],[7,7,2],[5,8,2],[6,8,1],[7,8,0],
+    [2,11,1],[3,11,2],[2,12,0],[3,12,3],[4,12,1],
+    [10,10,0],[11,10,2],[12,10,1],[9,11,1],[10,11,3],[11,11,2],[12,11,0]
+  ];
+  const shadowCol = baseType === 'nether' ? '#401816' : (baseType === 'deepslate' ? '#1f1f26' : '#575757');
+  gems.forEach(([x, y]) => { if (y + 1 < 16) px(ctx, x, y + 1, shadowCol); });
+  gems.forEach(([x, y, s]) => px(ctx, x, y, shades[s]));
+}
+
+function drawStorageBlock(ctx, colors, style = 'metal', seed = 700) {
+  const rand = createSeededRandom(seed);
+  const [d, m, l, h] = colors;
+  if (style === 'coal') {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const cr = ((x + y) % 5 === 0 && rand() < 0.55) || x === 0 || y === 0;
+      px(ctx, x, y, cr ? '#080808' : ((x + y) % 5 === 1 ? '#2e2e2e' : pick(colors, rand)));
+    }
+    return;
+  }
+  if (style === 'netherite') {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      if (x === 0 || y === 0 || x === 15 || y === 15) px(ctx, x, y, (x === 0 || y === 0) ? l : '#1f1c1e');
+      else if (x === 7 || x === 8 || y === 7 || y === 8) px(ctx, x, y, (x === 7 || y === 7) ? d : h);
+      else px(ctx, x, y, pick([d, m, l], rand));
+    }
+    return;
+  }
+  if (style === 'emerald') {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const dist = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+      if (dist > 6.5) px(ctx, x, y, d);
+      else if (dist > 4.5) px(ctx, x, y, m);
+      else if (dist > 2.5) px(ctx, x, y, l);
+      else px(ctx, x, y, h);
+    }
+    return;
+  }
+  if (style === 'lapis') {
+    drawNoise(ctx, colors, seed, 0.2);
+    for (let i = 0; i < 16; i++) { px(ctx, i, 0, d); px(ctx, 0, i, d); px(ctx, i, 15, h); px(ctx, 15, i, h); }
+    return;
+  }
+  // Classic beveled Minecraft metal/gem block (Iron, Gold, Diamond, Copper, Quartz, Redstone)
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const border = x === 0 || y === 0 || x === 15 || y === 15;
+      const inner = x === 1 || y === 1 || x === 14 || y === 14;
+      const sheen = Math.abs(x - y) <= 1 && x >= 3 && x <= 12;
+      if (border) px(ctx, x, y, (x === 0 || y === 0) ? h : d);
+      else if (inner) px(ctx, x, y, (x === 1 || y === 1) ? l : m);
+      else if (sheen) px(ctx, x, y, rand() < 0.5 ? h : l);
+      else px(ctx, x, y, rand() < 0.35 ? l : m);
+    }
+  }
+}
+
+// --- WOOD TEXTURE FAMILY ---
+function drawPlanks(ctx, w, seed = 601) {
+  const rand = createSeededRandom(seed);
+  for (let y = 0; y < 16; y++) {
+    const seamY = y % 4 === 0;
+    const jointX = (Math.floor(y / 4) * 5 + 3) % 16;
+    for (let x = 0; x < 16; x++) {
+      if (seamY || x === jointX) px(ctx, x, y, w.seam);
+      else if (y % 4 === 1) px(ctx, x, y, w.plank[2]);
+      else px(ctx, x, y, pick(w.plank, rand));
+    }
+  }
+}
+
+function drawLogBark(ctx, w, seed = 701) {
+  const rand = createSeededRandom(seed);
+  for (let x = 0; x < 16; x++) {
+    let col = pick(w.bark, rand);
+    for (let y = 0; y < 16; y++) {
+      if (rand() < 0.4) col = pick(w.bark, rand);
+      px(ctx, x, y, col);
+    }
+  }
+  if (w.birchSpots) {
+    [[2,2],[3,2],[4,2],[9,5],[10,5],[11,5],[1,9],[2,9],[3,9],[7,12],[8,12],[9,12],[12,1],[13,1],[5,7],[6,7]].forEach(([x, y]) => {
+      px(ctx, x, y, '#2b2b2b');
+      if (x + 1 < 16) px(ctx, x + 1, y, '#545454');
+    });
+  }
+}
+
+function drawLogRings(ctx, w, seed = 709) {
+  const rand = createSeededRandom(seed);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    if (d >= 7) px(ctx, x, y, pick(w.bark, rand));
+    else if (Math.floor(d) % 2 === 0) px(ctx, x, y, w.ring);
+    else px(ctx, x, y, shadeHex(w.ring, 0.82));
+  }
+}
+
+function drawLeaves(ctx, w, seed = 720) {
+  const rand = createSeededRandom(seed);
+  ctx.clearRect(0, 0, 16, 16);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (rand() > 0.22) px(ctx, x, y, pick(w.leaves, rand));
+  }
+}
+
+function drawSapling(ctx, w) {
+  ctx.clearRect(0, 0, 16, 16);
+  drawAscii(ctx, [
+    '................',
+    '......llL.......',
+    '....llLLLl......',
+    '...lLLLLLLl.....',
+    '...lLLlLLLl.....',
+    '....lLLLLl......',
+    '.....lLLl.......',
+    '......bb........',
+    '......bb........',
+    '......bB........',
+    '......bb........',
+    '......bb........',
+    '.....bbb........',
+    '....bb.bb.......',
+    '................',
+    '................'
+  ], { l: w.leaves[0], L: w.leaves[1], b: w.bark[1], B: w.bark[2] });
+}
+
+function drawTrapdoor(ctx, w) {
+  drawPlanks(ctx, w, 730);
+  // Dark beveled outer frame
+  for (let i = 0; i < 16; i++) {
+    px(ctx, i, 0, w.seam); px(ctx, i, 15, w.seam);
+    px(ctx, 0, i, w.seam); px(ctx, 15, i, w.seam);
+  }
+  // 4 classic Minecraft trapdoor window cutouts with dark rims
+  const holes = [[3,3,4,4],[9,3,4,4],[3,9,4,4],[9,9,4,4]];
+  holes.forEach(([hx, hy, hw, hh]) => {
+    for (let x = hx - 1; x <= hx + hw; x++) {
+      px(ctx, x, hy - 1, w.seam);
+      px(ctx, x, hy + hh, w.seam);
+    }
+    for (let y = hy - 1; y <= hy + hh; y++) {
+      px(ctx, hx - 1, y, w.seam);
+      px(ctx, hx + hw, y, w.seam);
+    }
+    ctx.clearRect(hx, hy, hw, hh);
+  });
+  // Iron hinge pins
+  rect(ctx, 1, 6, 2, 4, '#54585e'); px(ctx, 1, 7, '#9ca3ad');
+  rect(ctx, 13, 6, 2, 4, '#54585e'); px(ctx, 14, 7, '#9ca3ad');
+}
+
+function drawDoorHalf(ctx, w, iron = false, isTop = true) {
+  const base = iron ? ['#d9d9d9', '#c4c4c4', '#e8e8e8', '#b0b0b0'] : w.plank;
+  const seam = iron ? '#6e7278' : w.seam;
+  const hi = iron ? '#ffffff' : w.plank[2];
+  drawPlanks(ctx, { plank: base, seam }, isTop ? 740 : 745);
+  // Outer door stile & rail border
+  for (let i = 0; i < 16; i++) {
+    px(ctx, 0, i, seam); px(ctx, 15, i, seam);
+    px(ctx, 1, i, hi);
+    if (isTop) { px(ctx, i, 0, seam); px(ctx, i, 1, hi); }
+    else { px(ctx, i, 15, seam); }
+  }
+  if (isTop) {
+    if (!iron && (w.id === 'spruce' || w.id === 'dark_oak' || w.id === 'poplar')) {
+      // Solid paneled doors (Spruce / Dark Oak / Poplar) with dark recessed panels
+      rect(ctx, 3, 3, 4, 10, seam); rect(ctx, 4, 4, 2, 8, base[3]);
+      rect(ctx, 9, 3, 4, 10, seam); rect(ctx, 10, 4, 2, 8, base[3]);
+      if (w.id === 'spruce') {
+        rect(ctx, 0, 4, 16, 2, '#3d3f45');
+        px(ctx, 2, 4, '#7a7e87'); px(ctx, 13, 4, '#7a7e87');
+      }
+    } else if (!iron && (w.id === 'acacia' || w.id === 'mangrove')) {
+      // Louvered slatted / arched cutout doors
+      [3, 6, 9, 12].forEach((wy) => {
+        rect(ctx, 3, wy - 1, 10, 1, seam);
+        ctx.clearRect(3, wy, 10, 2);
+      });
+    } else {
+      // Classic 4-pane window grid (Oak, Birch, Jungle, Cherry, Pale Oak, Iron)
+      const panes = [[3,3,4,4],[9,3,4,4],[3,9,4,4],[9,9,4,4]];
+      panes.forEach(([hx, hy, hw, hh]) => {
+        rect(ctx, hx - 1, hy - 1, hw + 2, hh + 2, seam);
+        ctx.clearRect(hx, hy, hw, hh);
+      });
+    }
+    // Iron hinges on left edge
+    rect(ctx, 0, 11, 2, 3, '#4a4e54'); px(ctx, 1, 12, '#8b919c');
+  } else {
+    // Lower recessed door panels
+    rect(ctx, 3, 2, 10, 5, seam); rect(ctx, 4, 3, 8, 3, base[3]);
+    rect(ctx, 3, 9, 10, 5, seam); rect(ctx, 4, 10, 8, 3, base[3]);
+    // Lower iron hinge & handle mounting plate
+    rect(ctx, 0, 10, 2, 3, '#4a4e54'); px(ctx, 1, 11, '#8b919c');
+    rect(ctx, 12, 1, 2, 3, iron ? '#4f545c' : '#2e2b28');
+    px(ctx, 12, 2, iron ? '#9ba3b0' : '#d6b24c');
+  }
+}
+
+function drawDoorIcon(ctx, w, iron = false) {
+  ctx.clearRect(0, 0, 16, 16);
+  const base = iron ? '#d4d4d4' : w.plank[0];
+  const hi = iron ? '#f2f2f2' : w.plank[2];
+  const seam = iron ? '#666b73' : w.seam;
+  rect(ctx, 4, 1, 8, 14, seam);
+  rect(ctx, 5, 2, 6, 12, base);
+  rect(ctx, 5, 2, 1, 12, hi);
+  if (!iron && (w.id === 'spruce' || w.id === 'dark_oak')) {
+    rect(ctx, 6, 3, 4, 4, seam);
+  } else {
+    ctx.clearRect(6, 3, 2, 2); ctx.clearRect(9, 3, 1, 2);
+    ctx.clearRect(6, 6, 2, 1); ctx.clearRect(9, 6, 1, 1);
+  }
+  rect(ctx, 6, 9, 4, 4, seam);
+  rect(ctx, 7, 10, 2, 2, base);
+  px(ctx, 10, 8, iron ? '#44484f' : '#e0bd52');
+}
+
+function drawCraftingTop(ctx) {
+  drawPlanks(ctx, WOOD_PALETTES.Oak, 619);
+  // Dark outer crafting frame
+  for (let i = 0; i < 16; i++) {
+    px(ctx, i, 0, '#4f3016'); px(ctx, i, 15, '#4f3016');
+    px(ctx, 0, i, '#4f3016'); px(ctx, 15, i, '#4f3016');
+  }
+  // Classic 3x3 crafting grid inlaid on top
+  rect(ctx, 2, 2, 12, 12, '#b0844f');
+  for (let i = 2; i <= 14; i += 4) {
+    rect(ctx, i, 2, 1, 12, '#3d2410');
+    rect(ctx, 2, i, 12, 1, '#3d2410');
+  }
+}
+
+function drawCraftingSide(ctx, alt = false) {
+  drawPlanks(ctx, WOOD_PALETTES.Oak, alt ? 621 : 620);
+  rect(ctx, 0, 0, 16, 3, '#68401e');
+  rect(ctx, 0, 3, 16, 1, '#472a13');
+  if (!alt) {
+    // Saw & hammer icons
+    rect(ctx, 3, 5, 3, 2, '#472a13'); rect(ctx, 4, 7, 2, 6, '#cfd5db'); px(ctx, 3, 9, '#9ba2ab'); px(ctx, 3, 11, '#9ba2ab');
+    rect(ctx, 9, 5, 4, 2, '#5c626b'); rect(ctx, 10, 7, 2, 6, '#6b4220'); px(ctx, 10, 5, '#8e96a3');
+  } else {
+    // Pliers / chisel & wrench side
+    rect(ctx, 4, 5, 2, 7, '#9ba2ab'); px(ctx, 3, 5, '#cfd5db'); px(ctx, 6, 5, '#cfd5db'); rect(ctx, 4, 10, 2, 3, '#5c3818');
+    rect(ctx, 10, 5, 2, 8, '#6b4220'); rect(ctx, 9, 5, 4, 2, '#cfd5db');
+  }
+}
+
+function drawFurnaceTop(ctx, dark = false) {
+  const tones = dark
+    ? ['#47474c', '#525259', '#3e3e42', '#5c5c63']
+    : ['#787878', '#858585', '#6e6e6e', '#919191'];
+  const seam = dark ? '#2a2a2e' : '#4a4a4a';
+  const hi = dark ? '#6e6e75' : '#a6a6a6';
+  drawNoise(ctx, tones, dark ? 1029 : 1030, 0.25);
+  for (let i = 0; i < 16; i++) {
+    px(ctx, i, 0, seam); px(ctx, i, 15, seam); px(ctx, 0, i, seam); px(ctx, 15, i, seam);
+    px(ctx, i, 1, hi); px(ctx, 1, i, hi);
+  }
+  // Inner carved stone border
+  for (let i = 3; i <= 12; i++) {
+    px(ctx, i, 3, seam); px(ctx, i, 12, seam); px(ctx, 3, i, seam); px(ctx, 12, i, seam);
+  }
+}
+
+function drawFurnaceFront(ctx, variant = 'furnace', glowOnly = false) {
+  if (glowOnly) {
+    rect(ctx, 0, 0, 16, 16, '#000000');
+    if (variant === 'blast') {
+      rect(ctx, 4, 10, 8, 3, '#ff6a00');
+      rect(ctx, 5, 11, 6, 2, '#ffd24d');
+    } else if (variant === 'smoker') {
+      rect(ctx, 5, 10, 6, 2, '#ff7b1c');
+      rect(ctx, 6, 11, 4, 1, '#ffe066');
+    } else if (variant === 'furnace_lit') {
+      rect(ctx, 4, 10, 8, 4, '#ff6a00');
+      rect(ctx, 5, 11, 6, 3, '#ffbb26');
+      rect(ctx, 6, 12, 4, 2, '#fff08a');
+    }
+    return;
+  }
+  drawCobblestone(ctx, 1035);
+  if (variant === 'blast') {
+    rect(ctx, 0, 0, 16, 16, '#4c4c52');
+    rect(ctx, 1, 1, 14, 14, '#66666e');
+    rect(ctx, 2, 2, 12, 4, '#2e2e33');
+    for (let x = 3; x <= 12; x += 2) rect(ctx, x, 3, 1, 2, '#141417');
+    rect(ctx, 0, 7, 16, 1, '#333338');
+    rect(ctx, 3, 8, 10, 6, '#1a1a1d');
+    rect(ctx, 4, 10, 8, 3, '#e85d0c');
+    rect(ctx, 5, 11, 6, 2, '#ffc947');
+  } else if (variant === 'smoker') {
+    drawLogBark(ctx, WOOD_PALETTES.Oak, 1036);
+    rect(ctx, 2, 2, 12, 12, '#696969');
+    rect(ctx, 3, 3, 10, 10, '#7a7a7a');
+    rect(ctx, 4, 4, 8, 2, '#242424');
+    rect(ctx, 4, 8, 8, 5, '#171717');
+    rect(ctx, 5, 10, 6, 2, '#e86815');
+    rect(ctx, 6, 11, 4, 1, '#ffd95e');
+  } else {
+    for (let i = 0; i < 16; i++) { px(ctx, i, 0, '#4f4f4f'); px(ctx, i, 15, '#4f4f4f'); }
+    rect(ctx, 2, 3, 12, 4, '#595959');
+    rect(ctx, 3, 4, 10, 2, '#1f1f1f');
+    rect(ctx, 3, 9, 10, 5, '#4f4f4f');
+    rect(ctx, 4, 10, 8, 4, '#141414');
+    if (variant === 'furnace_lit') {
+      rect(ctx, 4, 10, 8, 4, '#e85d0c');
+      rect(ctx, 5, 11, 6, 3, '#ffbb26');
+      rect(ctx, 6, 12, 4, 2, '#fff08a');
+    }
+  }
+}
+
+function drawRedstoneLamp(ctx, glowOnly = false) {
+  if (glowOnly) rect(ctx, 0, 0, 16, 16, '#000000');
+  else rect(ctx, 0, 0, 16, 16, '#4d2d18');
+  for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) {
+    const bar = x === 7 || x === 8 || y === 7 || y === 8;
+    if (!bar) px(ctx, x, y, (x + y) % 2 ? '#f7c568' : '#e39a3b');
+    else if (!glowOnly) px(ctx, x, y, '#5e391f');
+  }
+}
+
+function drawPumpkin(ctx, top = false) {
+  if (top) {
+    drawNoise(ctx, ['#d97618', '#e68522', '#c76410'], 1042);
+    rect(ctx, 6, 6, 4, 4, '#6e5632');
+    px(ctx, 7, 7, '#556e2d');
+    return;
+  }
+  for (let x = 0; x < 16; x++) {
+    const rib = x % 4 === 0 || x === 15;
+    for (let y = 0; y < 16; y++) px(ctx, x, y, rib ? '#a6510e' : (x % 4 === 2 ? '#eb8b26' : '#d47015'));
+  }
+}
+
+function drawMelon(ctx, top = false) {
+  if (top) {
+    drawNoise(ctx, ['#73a82c', '#82ba34', '#5d8c20'], 1046);
+    rect(ctx, 7, 7, 2, 2, '#5a6e28');
+    return;
+  }
+  for (let x = 0; x < 16; x++) {
+    const stripe = x % 4 === 0 || x % 4 === 1;
+    for (let y = 0; y < 16; y++) px(ctx, x, y, stripe ? '#44701c' : '#8bbf36');
+  }
+}
+
+function drawHayBlock(ctx, top = false) {
+  if (top) {
+    drawNoise(ctx, ['#c9a42c', '#b59020', '#dbb639', '#a38018'], 1048);
+    return;
+  }
+  for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) {
+    if (y === 4 || y === 5 || y === 11 || y === 12) px(ctx, x, y, '#a3291f');
+    else px(ctx, x, y, (x + y) % 2 ? '#d6b033' : '#ba9523');
+  }
+}
+
+function drawCactus(ctx, top = false) {
+  drawNoise(ctx, ['#477a27', '#558f31', '#3b6620', '#63a33b'], 1049);
+  if (!top) {
+    for (let y = 0; y < 16; y += 3) {
+      px(ctx, 2, y, '#1d360e'); px(ctx, 7, y + 1, '#1d360e'); px(ctx, 13, y, '#1d360e');
+    }
+  }
+}
+
+function drawWool(ctx, hex, seed = 3000) {
+  const rand = createSeededRandom(seed);
+  const tones = [shadeHex(hex, 0.88), hex, shadeHex(hex, 1.07), mixHex(hex, '#ffffff', 0.14)];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const weave = (x + y) % 2 === 0;
+      px(ctx, x, y, weave ? pick(tones, rand) : shadeHex(pick(tones, rand), 0.94));
+    }
+  }
+}
+
+function drawConcrete(ctx, hex, seed = 3100) {
+  drawNoise(ctx, [hex, shadeHex(hex, 0.97), shadeHex(hex, 1.03), shadeHex(hex, 0.95)], seed);
+}
+
+function drawEndPortalFrame(ctx, top = false) {
+  if (top) {
+    drawNoise(ctx, ['#d9d6a3', '#cfc993', '#e3e0b1'], 1092);
+    rect(ctx, 1, 1, 14, 14, '#2f6e62');
+    rect(ctx, 2, 2, 12, 12, '#3d8779');
+    rect(ctx, 4, 4, 8, 8, '#1e4a42');
+    rect(ctx, 5, 5, 6, 6, '#14332d');
+  } else {
+    drawNoise(ctx, ['#d9d6a3', '#cfc993', '#e3e0b1'], 1093);
+    rect(ctx, 0, 0, 16, 4, '#2f6e62');
+    rect(ctx, 0, 3, 16, 1, '#1c473f');
+    rect(ctx, 4, 4, 8, 5, '#3b7d70');
+    rect(ctx, 5, 5, 6, 3, '#224f46');
+  }
+}
+
+// ============================================================================
+// 3B. RETEXTURED EXTENDED BLOCK GENERATORS (FROM blocks.js & blocks_ext.js)
+// ============================================================================
+function drawBedrock(ctx) {
+  const rand = createSeededRandom(4001);
+  const tones = ['#141414', '#262626', '#3d3d3d', '#545454', '#6b6b6b', '#1c1c1c'];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const v = rand();
+      px(ctx, x, y, v < 0.2 ? '#0a0a0a' : (v > 0.88 ? '#7a7a7a' : pick(tones, rand)));
+    }
+  }
+}
+
+function drawSnowyGrassSide(ctx) {
+  drawDirt(ctx, 4002);
+  const rand = createSeededRandom(4003);
+  const overhang = [4, 5, 4, 3, 5, 6, 4, 3, 4, 5, 4, 3, 5, 5, 4, 4];
+  const snows = ['#f2fafc', '#ffffff', '#e4f2f7', '#d8eaf0'];
+  for (let x = 0; x < 16; x++) {
+    const d = overhang[x];
+    for (let y = 0; y < d; y++) px(ctx, x, y, y === d - 1 ? '#c7dfe8' : pick(snows, rand));
+    if (d < 16) px(ctx, x, d, '#593d29');
+  }
+}
+
+function drawFarmlandTop(ctx, wet = false) {
+  const base = wet
+    ? ['#3b2718', '#452e1d', '#301f13', '#4f3522']
+    : ['#785438', '#855e40', '#6b4a30', '#916847'];
+  const furrow = wet ? '#21150c' : '#4a311e';
+  const ridge = wet ? '#593d28' : '#a37752';
+  drawNoise(ctx, base, wet ? 4011 : 4010);
+  for (let y = 0; y < 16; y += 4) {
+    rect(ctx, 0, y, 16, 1, furrow);
+    rect(ctx, 0, y + 1, 16, 1, ridge);
+  }
+}
+
+function drawWater(ctx) {
+  const rand = createSeededRandom(4020);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const wave = Math.sin((x * 0.7) + (y * 0.45));
+      const c = wave > 0.55 ? '#4c88f5' : (wave < -0.45 ? '#2154bd' : pick(['#2f69db', '#3874e8', '#2860cc'], rand));
+      const [r, g, b] = hexToRgb(c);
+      ctx.fillStyle = `rgba(${r},${g},${b},0.74)`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  [[2,3],[3,3],[10,7],[11,7],[5,12],[6,12],[13,2]].forEach(([x, y]) => {
+    ctx.fillStyle = 'rgba(180,224,255,0.75)';
+    ctx.fillRect(x, y, 1, 1);
+  });
+}
+
+function drawLava(ctx, glowOnly = false) {
+  const rand = createSeededRandom(4025);
+  const tones = ['#c93b08', '#e65a0e', '#ff8c1a', '#ffc833', '#fff078'];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const crust = ((x * 5 + y * 3) % 13 === 0) || ((x * 2 + y * 7) % 17 === 0);
+      if (crust) px(ctx, x, y, glowOnly ? '#6b1803' : '#7a1f07');
+      else px(ctx, x, y, pick(tones, rand));
+    }
+  }
+}
+
+function drawNetherPortal(ctx, glowOnly = false) {
+  const rand = createSeededRandom(4030);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const dx = x - 7.5, dy = y - 7.5;
+      const swirl = Math.sin(Math.hypot(dx, dy) * 0.9 - Math.atan2(dy, dx) * 2.0);
+      const col = swirl > 0.4 ? '#c76bff' : (swirl < -0.35 ? '#4e128a' : pick(['#7c22cf', '#9839eb', '#6618b0'], rand));
+      if (glowOnly) px(ctx, x, y, col);
+      else {
+        const [r, g, b] = hexToRgb(col);
+        ctx.fillStyle = `rgba(${r},${g},${b},0.78)`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+function drawEndPortal(ctx, glowOnly = false) {
+  rect(ctx, 0, 0, 16, 16, '#050812');
+  const rand = createSeededRandom(4035);
+  const stars = ['#2be0d4', '#63f5eb', '#a38cff', '#d9faff', '#1c8a8a'];
+  for (let i = 0; i < 28; i++) {
+    px(ctx, Math.floor(rand() * 16), Math.floor(rand() * 16), pick(stars, rand));
+  }
+  if (!glowOnly) {
+    for (let i = 0; i < 16; i++) {
+      if (i % 2 === 0) px(ctx, i, 0, '#0f1f2b');
+    }
+  }
+}
+
+function drawPodzolTop(ctx) {
+  drawNoise(ctx, ['#6b471e', '#785124', '#5c3b17', '#875c2a', '#4d3012'], 4040);
+  const rand = createSeededRandom(4041);
+  for (let i = 0; i < 20; i++) {
+    const x = Math.floor(rand() * 15), y = Math.floor(rand() * 16);
+    px(ctx, x, y, '#9c6e35');
+    px(ctx, x + 1, y, '#523415');
+  }
+}
+
+function drawPodzolSide(ctx) {
+  drawDirt(ctx, 4042);
+  const rand = createSeededRandom(4043);
+  const overhang = [3, 4, 3, 2, 3, 4, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3];
+  for (let x = 0; x < 16; x++) {
+    const d = overhang[x];
+    for (let y = 0; y < d; y++) px(ctx, x, y, pick(['#6b471e', '#7a5223', '#5c3b17', '#8a5f2b'], rand));
+    if (d < 16) px(ctx, x, d, '#452b11');
+  }
+}
+
+function drawMyceliumTop(ctx) {
+  drawNoise(ctx, ['#736578', '#807085', '#66586b', '#8d7d94', '#5c4e61'], 4045);
+  const rand = createSeededRandom(4046);
+  for (let i = 0; i < 18; i++) {
+    px(ctx, Math.floor(rand() * 16), Math.floor(rand() * 16), rand() < 0.5 ? '#a696ad' : '#4a3d4f');
+  }
+}
+
+function drawMyceliumSide(ctx) {
+  drawDirt(ctx, 4047);
+  const rand = createSeededRandom(4048);
+  const overhang = [3, 3, 4, 2, 3, 4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 3];
+  for (let x = 0; x < 16; x++) {
+    const d = overhang[x];
+    for (let y = 0; y < d; y++) px(ctx, x, y, pick(['#736578', '#807085', '#66586b', '#94849c'], rand));
+    if (d < 16) px(ctx, x, d, '#4d3726');
+  }
+}
+
+function drawCoarseDirt(ctx) {
+  drawNoise(ctx, ['#755238', '#694830', '#825c40', '#5e3f29'], 4050);
+  const pebbles = [[2,2],[3,2],[2,3],[10,4],[11,4],[5,9],[6,9],[5,10],[12,11],[13,11],[12,12],[1,13],[8,14]];
+  pebbles.forEach(([x, y], i) => px(ctx, x, y, i % 3 === 0 ? '#9c9c9c' : '#6e6e6e'));
+}
+
+function drawMud(ctx) {
+  drawNoise(ctx, ['#3b3840', '#423f47', '#333038', '#4a4650', '#2d2a30'], 4052, 0.35);
+}
+
+function drawMoss(ctx) {
+  drawNoise(ctx, ['#547524', '#638a2b', '#49661e', '#739e35', '#3f5919', '#81ad3e'], 4055);
+}
+
+function drawTuff(ctx) {
+  drawNoise(ctx, ['#6b6d62', '#787a6e', '#5e6056', '#85877a', '#52544b'], 4060, 0.45);
+  [[3,4],[4,4],[11,9],[12,9],[6,13],[7,13]].forEach(([x, y]) => px(ctx, x, y, '#45473e'));
+}
+
+function drawCalcite(ctx) {
+  drawNoise(ctx, ['#dfe0da', '#eaeae4', '#d1d2cb', '#f5f5f0', '#c4c5be'], 4062, 0.35);
+  for (let i = 0; i < 16; i++) {
+    px(ctx, i, (i + 3) % 16, '#c2c4bc');
+    px(ctx, i, (i + 10) % 16, '#f7f7f2');
+  }
+}
+
+function drawDripstoneBlock(ctx) {
+  drawNoise(ctx, ['#876c5b', '#947765', '#785f50', '#a18370', '#695244'], 4064, 0.3);
+  for (let x = 2; x < 16; x += 4) {
+    for (let y = 0; y < 16; y++) {
+      px(ctx, (x + (y >> 2)) % 16, y, y % 3 === 0 ? '#5e483b' : '#735a4b');
+    }
+  }
+}
+
+function drawBasalt(ctx, top = false) {
+  const rand = createSeededRandom(top ? 4066 : 4067);
+  const tones = ['#45454d', '#505059', '#393940', '#5c5c66', '#2c2c33'];
+  if (top) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const d = Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)));
+      px(ctx, x, y, (d === 7 || d === 4 || d === 1) ? '#26262c' : pick(tones, rand));
+    }
+  } else {
+    for (let x = 0; x < 16; x++) {
+      const darkCol = x % 3 === 0;
+      const hiCol = x % 3 === 1;
+      for (let y = 0; y < 16; y++) {
+        px(ctx, x, y, darkCol ? '#2b2b32' : (hiCol && rand() < 0.5 ? '#61616b' : pick(tones, rand)));
+      }
+    }
+  }
+}
+
+function drawBlueIce(ctx) {
+  drawNoise(ctx, ['#5e9cf5', '#70aaff', '#4d8ce6', '#85baff'], 4070, 0.3);
+  [[1,4],[2,3],[3,2],[4,1],[9,8],[10,7],[11,6],[12,5],[4,13],[5,12],[6,11]].forEach(([x, y]) => px(ctx, x, y, '#c7e3ff'));
+}
+
+function drawPrismarine(ctx, dark = false) {
+  if (dark) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const grid = x % 4 === 0 || y % 4 === 0;
+      const diag = (x + y) % 4 === 2;
+      px(ctx, x, y, grid ? '#1d3d33' : (diag ? '#437866' : '#2f5c4d'));
+    }
+    return;
+  }
+  drawCobblestone(ctx, 4075, false);
+  const rand = createSeededRandom(4076);
+  const teals = ['#579e8d', '#68b3a0', '#488778', '#7ac7b4', '#3b7365'];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const crack = ((x * 3 + y * 5) % 13 === 0) || ((x + y * 4) % 11 === 0);
+    px(ctx, x, y, crack ? '#29574c' : pick(teals, rand));
+  }
+}
+
+function drawSeaLantern(ctx, glowOnly = false) {
+  if (glowOnly) {
+    rect(ctx, 0, 0, 16, 16, '#000000');
+    rect(ctx, 2, 2, 12, 12, '#8ce8dc');
+    rect(ctx, 4, 4, 8, 8, '#d4fff9');
+    rect(ctx, 6, 6, 4, 4, '#ffffff');
+    return;
+  }
+  drawNoise(ctx, ['#9cc9bf', '#add9cf', '#8bbab0'], 4080);
+  for (let i = 0; i < 16; i++) {
+    px(ctx, i, 0, '#6a9e93'); px(ctx, i, 15, '#6a9e93');
+    px(ctx, 0, i, '#6a9e93'); px(ctx, 15, i, '#6a9e93');
+  }
+  rect(ctx, 2, 2, 12, 12, '#bcebe3');
+  rect(ctx, 4, 4, 8, 8, '#e0fff9');
+  rect(ctx, 6, 6, 4, 4, '#ffffff');
+}
+
+function drawSulfur(ctx, potent = false, glowOnly = false) {
+  const rand = createSeededRandom(potent ? 4086 : 4085);
+  if (glowOnly) {
+    rect(ctx, 0, 0, 16, 16, '#000000');
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      if ((x * 3 + y * 5) % 7 < 3) px(ctx, x, y, rand() < 0.45 ? '#fff799' : '#f2d922');
+    }
+    return;
+  }
+  const tones = potent
+    ? ['#d6c218', '#f0dd2e', '#fff066', '#fff9ad', '#b0990e']
+    : ['#b8a31d', '#cfb92b', '#e0cc3f', '#9c8814', '#edd953'];
+  drawNoise(ctx, tones, potent ? 4087 : 4088);
+  for (let i = 0; i < 16; i++) {
+    const cx = Math.floor(rand() * 14), cy = Math.floor(rand() * 14);
+    rect(ctx, cx, cy, 2, 2, potent ? '#fff79e' : '#f0df59');
+    px(ctx, cx + 1, cy + 1, potent ? '#9e880b' : '#7d6b0c');
+  }
+}
+
+function drawCinnabar(ctx) {
+  drawNoise(ctx, ['#8c2516', '#a8301d', '#751c10', '#bf3c26', '#5e140a'], 4090);
+  const rand = createSeededRandom(4091);
+  for (let i = 0; i < 18; i++) {
+    const cx = Math.floor(rand() * 15), cy = Math.floor(rand() * 15);
+    px(ctx, cx, cy, '#eb5436');
+    px(ctx, cx + 1, cy, '#ff8566');
+    px(ctx, cx, cy + 1, '#541209');
+  }
+}
+
+function drawSculk(ctx, glowOnly = false) {
+  const rand = createSeededRandom(4095);
+  if (glowOnly) rect(ctx, 0, 0, 16, 16, '#000000');
+  else drawNoise(ctx, ['#08151f', '#0d1f2b', '#122938', '#061017'], 4096);
+  const nodes = [[2,2],[3,2],[2,3],[11,3],[12,3],[6,7],[7,7],[7,8],[13,10],[14,10],[3,12],[4,12],[4,13],[9,13],[10,13]];
+  nodes.forEach(([x, y], i) => px(ctx, x, y, i % 3 === 0 ? '#5ef2f0' : '#1ca6ab'));
+  if (!glowOnly) {
+    for (let i = 0; i < 20; i++) px(ctx, Math.floor(rand() * 16), Math.floor(rand() * 16), '#174657');
+  }
+}
+
+function drawNylium(ctx, warped = false, side = false) {
+  const topCols = warped
+    ? ['#157a75', '#1d948d', '#10635f', '#26ad9f', '#2ec4b3']
+    : ['#8c1e2e', '#a32436', '#751624', '#bd2f42', '#61101c'];
+  if (!side) {
+    drawNoise(ctx, topCols, warped ? 4100 : 4101);
+    const rand = createSeededRandom(warped ? 4102 : 4103);
+    for (let i = 0; i < 16; i++) px(ctx, Math.floor(rand() * 16), Math.floor(rand() * 16), warped ? '#47dbd0' : '#d64550');
+    return;
+  }
+  drawNoise(ctx, ['#6b2d2b', '#7a3533', '#5c2422', '#873d3b'], 4104);
+  const rand = createSeededRandom(warped ? 4105 : 4106);
+  const ov = [3, 4, 3, 5, 4, 3, 2, 4, 5, 3, 4, 3, 5, 4, 3, 3];
+  for (let x = 0; x < 16; x++) {
+    for (let y = 0; y < ov[x]; y++) px(ctx, x, y, pick(topCols, rand));
+    if (ov[x] < 16) px(ctx, x, ov[x], '#421615');
+  }
+}
+
+function drawNetherStem(ctx, warped = false, top = false) {
+  const bark = warped ? ['#1f4f57', '#27616b', '#173e45', '#2e757d'] : ['#591f34', '#6e2741', '#471728', '#82314d'];
+  const vein = warped ? '#3de0d2' : '#d93b5e';
+  const ring = warped ? '#2f7a78' : '#85314b';
+  if (top) {
+    drawLogRings(ctx, { bark, ring }, warped ? 4110 : 4111);
+    return;
+  }
+  drawLogBark(ctx, { bark }, warped ? 4112 : 4113);
+  for (let x = 2; x < 16; x += 5) {
+    for (let y = 0; y < 16; y++) {
+      if ((y + x) % 3 !== 0) px(ctx, (x + Math.floor(Math.sin(y * 0.6))) & 15, y, vein);
+    }
+  }
+}
+
+function drawWartBlock(ctx, warped = false) {
+  const cols = warped
+    ? ['#0f6963', '#16857d', '#1fa197', '#0b524d', '#2ec4b6']
+    : ['#781018', '#941620', '#b01e29', '#5e0a11', '#cc2b38'];
+  drawNoise(ctx, cols, warped ? 4120 : 4121);
+  const rand = createSeededRandom(warped ? 4122 : 4123);
+  for (let i = 0; i < 12; i++) {
+    const bx = Math.floor(rand() * 14), by = Math.floor(rand() * 14);
+    rect(ctx, bx, by, 2, 2, cols[4]);
+    px(ctx, bx + 1, by + 1, cols[3]);
+  }
+}
+
+function drawShroomlight(ctx, glowOnly = false) {
+  const cols = ['#c75412', '#e8791c', '#ffa92e', '#ffd866', '#fff2a6'];
+  if (glowOnly) {
+    rect(ctx, 0, 0, 16, 16, '#000000');
+    drawNoise(ctx, ['#e8791c', '#ffa92e', '#ffd866', '#fff2a6'], 4125);
+    return;
+  }
+  drawNoise(ctx, cols, 4126);
+  [[3,3],[10,2],[6,8],[12,11],[2,12]].forEach(([x, y]) => {
+    rect(ctx, x, y, 2, 2, '#fff5b8');
+  });
+}
+
+function drawSoulSoil(ctx) {
+  drawNoise(ctx, ['#47372c', '#544236', '#3b2d24', '#5e4b3d', '#2e221b'], 4130, 0.35);
+  for (let y = 2; y < 16; y += 5) {
+    for (let x = 0; x < 16; x++) {
+      px(ctx, x, (y + Math.round(Math.sin(x * 0.6))) & 15, '#291e17');
+    }
+  }
+}
+
+function drawPurpurPillar(ctx, top = false) {
+  if (top) {
+    drawNoise(ctx, ['#a674a6', '#b584b5', '#966496'], 4135);
+    for (let i = 0; i < 16; i++) { px(ctx, i, 0, '#6e456e'); px(ctx, i, 15, '#6e456e'); px(ctx, 0, i, '#6e456e'); px(ctx, 15, i, '#6e456e'); }
+    rect(ctx, 3, 3, 10, 10, '#8c5c8c'); rect(ctx, 4, 4, 8, 8, '#bd8fbd');
+    return;
+  }
+  for (let x = 0; x < 16; x++) {
+    const c = x % 4 === 0 ? '#6e456e' : (x % 4 === 1 ? '#cc9ecc' : (x % 4 === 2 ? '#b07eb0' : '#966496'));
+    for (let y = 0; y < 16; y++) px(ctx, x, y, c);
+  }
+}
+
+function drawBoneBlock(ctx, top = false) {
+  if (top) {
+    drawNoise(ctx, ['#d9d4c1', '#e6e1cf', '#ccc7b4'], 4140);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const d = Math.floor(Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)));
+      if (d === 7 || d === 4) px(ctx, x, y, '#a8a28f');
+      else if (d <= 2) px(ctx, x, y, '#8f8976');
+    }
+    return;
+  }
+  drawNoise(ctx, ['#e6e2d1', '#dcd8c5', '#f0ece0', '#cfcbb8'], 4141);
+  for (let x = 0; x < 16; x++) {
+    if (x % 4 === 0) for (let y = 0; y < 16; y++) px(ctx, x, y, '#bab5a0');
+    px(ctx, x, 0, '#aba690'); px(ctx, x, 15, '#aba690');
+  }
+}
+
+function drawCoralBlock(ctx, baseHex, seed) {
+  const rand = createSeededRandom(seed);
+  const d = shadeHex(baseHex, 0.58);
+  const m = baseHex;
+  const l = mixHex(baseHex, '#ffffff', 0.25);
+  const h = mixHex(baseHex, '#ffffff', 0.48);
+  drawNoise(ctx, [d, m, l], seed);
+  for (let i = 0; i < 26; i++) {
+    const cx = Math.floor(rand() * 15), cy = Math.floor(rand() * 15);
+    px(ctx, cx, cy, d);
+    px(ctx, cx + 1, cy, h);
+    if (rand() < 0.5) px(ctx, cx, cy + 1, l);
+  }
+}
+
+function drawLeafLitter(ctx) {
+  ctx.clearRect(0, 0, 16, 16);
+  const rand = createSeededRandom(4150);
+  const leaves = ['#8f4318', '#b85c1f', '#d98829', '#6e3112', '#c77024', '#e3a634'];
+  for (let i = 0; i < 42; i++) {
+    const x = Math.floor(rand() * 15), y = Math.floor(rand() * 15);
+    const c = pick(leaves, rand);
+    px(ctx, x, y, c);
+    px(ctx, x + 1, y, shadeHex(c, 0.8));
+    if (rand() < 0.55) px(ctx, x, y + 1, shadeHex(c, 1.15));
+  }
+}
+
+function drawIronBars(ctx) {
+  ctx.clearRect(0, 0, 16, 16);
+  const dark = '#363a40', mid = '#6d737d', hi = '#aeb5bf';
+  [2, 7, 12].forEach((bx) => {
+    rect(ctx, bx, 0, 2, 16, dark);
+    rect(ctx, bx, 0, 1, 16, mid);
+    for (let y = 1; y < 16; y += 4) px(ctx, bx, y, hi);
+  });
+  [3, 11].forEach((by) => {
+    rect(ctx, 0, by, 16, 2, dark);
+    rect(ctx, 0, by, 16, 1, mid);
+  });
+}
+
+function drawChainTex(ctx) {
+  ctx.clearRect(0, 0, 16, 16);
+  // Crisp forged-iron vertical links
+  [0, 6, 12].forEach((y) => {
+    rect(ctx, 6, y, 4, 4, '#292e36');
+    rect(ctx, 6, y, 1, 4, '#6d7887');
+    rect(ctx, 9, y, 1, 4, '#47505c');
+    ctx.clearRect(7, y + 1, 2, 2);
+  });
+  [3, 9].forEach((y) => {
+    rect(ctx, 7, y, 2, 4, '#47505c');
+    px(ctx, 7, y + 1, '#94a2b3');
+  });
+}
+
+function drawCampfireEmbers(ctx, glowOnly = false) {
+  if (glowOnly) rect(ctx, 0, 0, 16, 16, '#000000');
+  else drawNoise(ctx, ['#241914', '#30221b', '#1a120e'], 4160);
+  const rand = createSeededRandom(4161);
+  for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) {
+    if (rand() < 0.62) px(ctx, x, y, pick(['#b82908', '#eb5e0c', '#ff9d1c', '#ffe45e'], rand));
+  }
+}
+
+function drawBarrel(ctx, face = 'side') {
+  drawPlanks(ctx, WOOD_PALETTES.Spruce, 4165);
+  if (face === 'side') {
+    // Dark vertical stave lines + two riveted iron hoops
+    for (let x = 0; x < 16; x += 4) rect(ctx, x, 0, 1, 16, '#382412');
+    [3, 11].forEach((hy) => {
+      rect(ctx, 0, hy, 16, 2, '#3d4047');
+      rect(ctx, 0, hy, 16, 1, '#616670');
+      [2, 6, 10, 14].forEach((rx) => px(ctx, rx, hy, '#9ca2b0'));
+    });
+  } else if (face === 'top') {
+    for (let i = 0; i < 16; i++) {
+      px(ctx, i, 0, '#382412'); px(ctx, i, 15, '#382412');
+      px(ctx, 0, i, '#382412'); px(ctx, 15, i, '#382412');
+      px(ctx, i, 1, '#4f545e'); px(ctx, 1, i, '#4f545e');
+    }
+    // Dark iron recessed lid handle
+    rect(ctx, 5, 5, 6, 2, '#24262b');
+    rect(ctx, 6, 5, 4, 1, '#7a808c');
+  }
+}
+
+function drawSoulLanternGlass(ctx, glowOnly = false) {
+  if (glowOnly) {
+    rect(ctx, 0, 0, 16, 16, '#000000');
+    rect(ctx, 2, 2, 12, 12, '#1fc7cc');
+    rect(ctx, 4, 3, 8, 10, '#6ef7fa');
+    rect(ctx, 6, 5, 4, 6, '#d9ffff');
+    return;
+  }
+  rect(ctx, 0, 0, 16, 16, '#262b33');
+  rect(ctx, 2, 2, 12, 12, '#13969e');
+  rect(ctx, 3, 2, 10, 12, '#30dfe6');
+  rect(ctx, 5, 4, 6, 8, '#8cfaff');
+  rect(ctx, 6, 5, 4, 5, '#e6ffff');
+  rect(ctx, 0, 7, 16, 1, '#262b33');
+}
+
+function drawTentWool(ctx) {
+  const rand = createSeededRandom(4170);
+  for (let x = 0; x < 16; x++) {
+    const cream = (x % 8) >= 4;
+    const base = cream ? '#e0d3b6' : '#b83b28';
+    for (let y = 0; y < 16; y++) {
+      const weave = (x + y) % 2 === 0 ? 1.04 : 0.94;
+      px(ctx, x, y, shadeHex(base, weave * (0.96 + rand() * 0.08)));
+    }
+  }
+}
+
+function drawMushroomBlock(ctx, kind = 'red') {
+  if (kind === 'stem') {
+    drawNoise(ctx, ['#d9d2c1', '#e6dfd0', '#ccc4b2', '#ede7d8'], 4175);
+    for (let x = 2; x < 16; x += 4) for (let y = 0; y < 16; y += 2) px(ctx, x, y, '#bfb6a3');
+    return;
+  }
+  const cols = kind === 'red'
+    ? ['#b8231d', '#cc2c25', '#a31c17', '#d9362e']
+    : ['#7d5b39', '#8c6843', '#6e4e30', '#9c754d'];
+  drawNoise(ctx, cols, kind === 'red' ? 4176 : 4177);
+  if (kind === 'red') {
+    [[2,2,3,2],[9,3,3,3],[3,9,3,3],[11,10,3,2],[7,7,2,2]].forEach(([sx, sy, sw, sh]) => {
+      rect(ctx, sx, sy, sw, sh, '#f2ece1');
+      px(ctx, sx, sy, '#dcd4c6');
+    });
+  } else {
+    [[3,3],[10,4],[6,10],[12,11],[2,12]].forEach(([sx, sy]) => rect(ctx, sx, sy, 2, 2, '#a88159'));
+  }
+}
+
+function drawChorusPlant(ctx) {
+  drawNoise(ctx, ['#4a2d57', '#5c386b', '#3b2147', '#6d447d', '#2d1738'], 4180);
+  [[3,4],[10,3],[6,9],[12,11],[4,13]].forEach(([x, y]) => px(ctx, x, y, '#8f62a3'));
+}
+
+function drawChorusFlower(ctx, top = false) {
+  drawNoise(ctx, ['#734d85', '#875f99', '#5e3c6e', '#9c73ad'], 4182);
+  for (let i = 0; i < 16; i++) {
+    px(ctx, i, 0, '#472a54'); px(ctx, i, 15, '#472a54');
+    px(ctx, 0, i, '#472a54'); px(ctx, 15, i, '#472a54');
+  }
+  if (top) {
+    rect(ctx, 3, 3, 10, 10, '#e8dcf0');
+    rect(ctx, 5, 5, 6, 6, '#ffffff');
+    rect(ctx, 7, 7, 2, 2, '#a870c2');
+  } else {
+    rect(ctx, 4, 2, 8, 4, '#e6d8f0');
+    rect(ctx, 6, 3, 4, 2, '#ffffff');
+  }
+}
+
+function drawAzalea(ctx, flowering = false, top = false) {
+  drawNoise(ctx, ['#4c7827', '#5c8f31', '#3d631e', '#6ea63c'], flowering ? 4185 : 4186);
+  if (flowering) {
+    const blossoms = top
+      ? [[2,3],[10,2],[6,7],[12,9],[3,11],[9,13]]
+      : [[3,2],[11,3],[7,6],[2,9],[12,8]];
+    blossoms.forEach(([x, y]) => {
+      rect(ctx, x, y, 2, 2, '#e35bb5');
+      px(ctx, x, y, '#ff9ce0');
+    });
+  }
+  if (!top) {
+    for (let x = 0; x < 16; x++) {
+      if (x % 3 === 0) px(ctx, x, 15, '#2b4714');
+    }
+  }
+}
+
+function drawBambooStalk(ctx) {
+  for (let y = 0; y < 16; y++) {
+    const node = y === 3 || y === 11;
+    for (let x = 0; x < 16; x++) {
+      if (node) px(ctx, x, y, '#477516');
+      else px(ctx, x, y, x < 4 ? '#8bc738' : (x > 11 ? '#4d7d19' : '#6ea828'));
+    }
+  }
+}
+
+function drawRedstoneDust(ctx) {
+  ctx.clearRect(0, 0, 16, 16);
+  rect(ctx, 7, 0, 2, 16, '#c71212');
+  rect(ctx, 0, 7, 16, 2, '#c71212');
+  rect(ctx, 6, 6, 4, 4, '#ff2e2e');
+  px(ctx, 7, 7, '#ff9494'); px(ctx, 8, 3, '#ff4747'); px(ctx, 3, 7, '#ff4747'); px(ctx, 12, 8, '#ff4747'); px(ctx, 7, 12, '#ff4747');
+}
+
+function drawVine(ctx) {
+  ctx.clearRect(0, 0, 16, 16);
+  const rand = createSeededRandom(4190);
+  const greens = ['#376e20', '#48872b', '#5aa137', '#2b5918'];
+  for (let y = 0; y < 16; y++) {
+    [1, 2, 6, 7, 13, 14].forEach((x) => {
+      if (rand() < 0.72) px(ctx, x, y, pick(greens, rand));
+    });
+    if (y < 4) {
+      for (let x = 0; x < 16; x++) if (rand() < 0.7) px(ctx, x, y, pick(greens, rand));
+    }
+  }
+}
+  const PLANT_ART = {
+  tall_grass: (ctx) => drawAscii(ctx, [
+    '................','......g.........','.....gG...g.....','..g..gG..gG..g..','..gG.Gg..Gg.gG..','..Gg.Gg.gGg.Gg..',
+    '.gGg.gG.GgG.gG..','.GgG.Gg.GgG.Gg..','.gGg.gGgGgG.gGg.','.GgGgGgGgGg.GgG.','..gGgGgGgGgGgGg.','..GgGgGgGgGgGgG.',
+    '..gGgGgGgGgGgGg.','...GgGgGgGgGgG..','...gGgGgGgGgGg..','....gg.ggg.gg...'
+  ], { g: '#468224', G: '#62ab33' }),
+  dead_bush: (ctx) => drawAscii(ctx, [
+    '................','................','...b.......b....','....b..b..b.....','....b..b.b......','..b..b.b.b..b...',
+    '...b.b.bb..b....','....bb.bb.b.....','.....b.bbb......','.....bbb.b......','......bbb.......','.......b........',
+    '......bb........','.......b........','......bbb.......','................'
+  ], { b: '#6e4c2e' }),
+  sugar_cane: (ctx) => drawAscii(ctx, [
+    '...gG....gG.....','...gG....gG.....','..lgG...lgG.....','...Gg....Gg.....','...gG....gG.....','...gGl...gGl....',
+    '...Gg....Gg.....','...gG....gG.....','..lgG...lgG.....','...Gg....Gg.....','...gG....gG.....','...gGl...gGl....',
+    '...Gg....Gg.....','...gG....gG.....','...Gg....Gg.....','...gg....gg.....'
+  ], { g: '#6ba839', G: '#88c94f', l: '#a6e06c' }),
+  dandelion: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','......yyyy......',
+    '.....yYYYYy.....','.....yYYYYy.....','......yyyy......','.......gg.......','......gGG.......','.......gG.......',
+    '.......gg.......','......gGg.......','.......g........','................'
+  ], { y: '#d6a81c', Y: '#ffea38', g: '#3b7a22', G: '#59a633' }),
+  poppy: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','......rrrr......','.....rRRRRr.....',
+    '....rRRkkRRr....','.....rRRRRr.....','......rrrr......','.......gg.......','.......gG.......','......gGg.......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { r: '#a31515', R: '#eb2626', k: '#2b1212', g: '#3b7a22', G: '#59a633' }),
+  blue_orchid: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....bb..bb.....','....bBBbbBBb....','.....bbBBbb.....',
+    '....bBBwwBBb....','.....bbBBbb.....','......bBBb......','.......gg.......','......gGG.......','.......gG.......',
+    '......gGg.......','.......gg.......','.......g........','................'
+  ], { b: '#1f88b8', B: '#4ad4ff', w: '#d4f7ff', g: '#3b7a22', G: '#59a633' }),
+  red_mushroom: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','.....rrrrrr.....',
+    '...rrRwRRwRrr...','..rRRRRRRRRwRr..','..rRwRRRRRRRRr..','..rrrrrrrrrrrr..','......ssss......','......sSSs......',
+    '......sSSs......','......sSSs......','......ssss......','................'
+  ], { r: '#9c1919', R: '#d92626', w: '#f5eceb', s: '#b59c82', S: '#decab1' }),
+  brown_mushroom: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','................',
+    '....bbbbbbbb....','...bBBBBBBBBb...','..bBBBBBBBBBBb..','..bbbbbbbbbbbb..','......ssss......','......sSSs......',
+    '......sSSs......','......sSSs......','......ssss......','................'
+  ], { b: '#6e4d32', B: '#9c724c', s: '#b59c82', S: '#decab1' }),
+  // --- EXTENDED PLANTS, CORALS, CROPS & CAVE FORMATIONS ---
+  fire: (ctx) => drawAscii(ctx, [
+    '................','.......o........','......oO..r.....','...r..oO.rO.....','..rO..OYoOY.....','..oY.oYYoYO.r...',
+    '.rOYoYYYYYYrO...','.oYYYYYYYYYOY...','.oYYWWYYYYYYo...','rOYYWWWYWWYYOr..','rOYYYYWWWWWYOo..','rOOYYWWWWWWYOr..',
+    '.rOOYWWWWWWOr...','..rOOYWWWWOr....','...rrOOOOrr.....','................'
+  ], { r: '#c92e08', o: '#f0640c', O: '#ff961a', Y: '#ffdc38', W: '#fff8b8' }),
+  wheat_crop: (ctx) => drawAscii(ctx, [
+    '................','..yY...yY...yY..','..Yy...Yy...Yy..','..yY...yY...yY..','..Yy...Yy...Yy..','..yY...yY...yY..',
+    '..gg...gg...gg..','..gG...gG...gG..','..gg...gg...gg..','..gG...gG...gG..','..gg...gg...gg..','..gG...gG...gG..',
+    '..gg...gg...gg..','..gG...gG...gG..','..gg...gg...gg..','..gg...gg...gg..'
+  ], { y: '#cfa62d', Y: '#f0cf59', g: '#5a8f29', G: '#7cb541' }),
+  carrots_crop: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','................',
+    '..g..g....g..g..','..gGgG....gGgG..','...gG......gG...','..gGGg....gGGg..','...gg......gg...','...oo......oo...',
+    '..oOOo....oOOo..','..oOOo....oOOo..','...oo......oo...','................'
+  ], { g: '#3d7d24', G: '#62b33b', o: '#c95c0c', O: '#f58420' }),
+  potatoes_crop: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','...gG......gG...',
+    '..gGGg....gGGg..','.gGggGg..gGggGg.','..gGGg....gGGg..','...gg......gg...','..gGGg....gGGg..','...pp......pp...',
+    '..pPPp....pPPp..','...pp......pp...','................','................'
+  ], { g: '#3b7a22', G: '#5ea834', p: '#9e7634', P: '#d6ab5c' }),
+  beetroots_crop: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','................',
+    '...g..g...g..g..','..gG.Gg..gG.Gg..','...gGg....gGg...','....g......g....','...rrr....rrr...','..rRRRr..rRRRr..',
+    '..rRRRr..rRRRr..','...rrr....rrr...','................','................'
+  ], { g: '#3d7a24', G: '#64ab3c', r: '#701222', R: '#b82540' }),
+  nether_wart_crop: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','..rrr......rrr..',
+    '.rRRRr....rRRRr.','.rRHRr.rr.rRHRr.','..rrr.rRRr.rrr..','...r..rHRr..r...','...r...rr...r...','...r...r....r...',
+    '..rrr..r...rrr..','..rrr.rrr..rrr..','..rrr.rrr..rrr..','................'
+  ], { r: '#690f18', R: '#a61c28', H: '#db3745' }),
+  tube_coral: (ctx) => drawAscii(ctx, [
+    '................','................','...bb......bb...','..bBBb....bBBb..','..bBbb.bb.bBbb..','..bBBbbBBbbBBb..',
+    '...bb.bBbb.bb...','..bBBbbBBbbBBb..','..bBBb.bb.bBBb..','...bb.bBBb.bb...','....b.bBBb.b....','.....bbBBbb.....',
+    '......bBBb......','......bbbb......','................','................'
+  ], { b: '#1e3fa6', B: '#3d70ff' }),
+  brain_coral: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....pppppp.....','...ppPPppPPpp...','..pPPpPPPPpPPp..',
+    '.pPPppPPppPPpp..','.pPppPPPPppPPp..','..pPPpPPpPPpp...','...ppPPPPpp.....','....pPPPPp......','.....pppp.......',
+    '......pp........','................','................','................'
+  ], { p: '#b53d87', P: '#f77ec7' }),
+  bubble_coral: (ctx) => drawAscii(ctx, [
+    '................','................','....pp....pp....','...pPPp..pPPp...','....pp.pp.pp....','..pp..pPPp..pp..',
+    '.pPPp..pp..pPPp.','..pp..pPPp..pp..','....pp.pp.pp....','...pPPp..pPPp...','....pp.pp.pp....','......pPPp......',
+    '.......pp.......','................','................','................'
+  ], { p: '#731691', P: '#cf42ff' }),
+  fire_coral: (ctx) => drawAscii(ctx, [
+    '................','...r........r...','..rR...rr...Rr..','..rRr.rRRr.rRr..','...rRrRrrRrRr...','..rRRRRrrRRRRr..',
+    '...rRrrRRrrRr...','....rRRRRRRr....','.....rRRRRr.....','....rRRrrRRr....','.....rrRRrr.....','......rRRr......',
+    '.......rr.......','................','................','................'
+  ], { r: '#9c1717', R: '#f53b3b' }),
+  horn_coral: (ctx) => drawAscii(ctx, [
+    '................','..yy........yy..','..yY...yy...Yy..','...yY..yY..Yy...','....yY.yY.Yy....','..yy.yYyYyY.yy..',
+    '..yYyYYYYYYyYy...','....yYYYYYYy....','.....yYYYYy.....','......yYYy......','.....yyYYyy.....','......yYYy......',
+    '.......yy.......','................','................','................'
+  ], { y: '#b88f12', Y: '#ffe142' }),
+  seagrass: (ctx) => drawAscii(ctx, [
+    '................','........g.......','...g....gG..g...','...gG..gG...gG..','..gG...Gg..gG...','..Gg..gG...Gg...',
+    '..gG..Gg..gG....','..Gg.gG...Gg....','.gG..Gg..gG..g..','.Gg..gG..Gg..gG.','..gG.Gg..gG.gG..','..Gg.gG..Gg.Gg..',
+    '..gG.Gg..gG.gG..','..Gg.gG..Gg.Gg..','..gg.gg..gg.gg..','..gg.gg..gg.gg..'
+  ], { g: '#1d7536', G: '#34ad56' }),
+  kelp: (ctx) => drawAscii(ctx, [
+    '.......gG.......','......gGG.......','.....gGGg.......','......gGgG......','......gGGg......','.....gGGg.......',
+    '......gGgG......','......gGGg......','.....gGGg.......','......gGgG......','......gGGg......','.....gGGg.......',
+    '......gGgG......','......gGGg......','......ggGg......','......gggg......'
+  ], { g: '#3b7520', G: '#5ea334' }),
+  fern: (ctx) => drawAscii(ctx, [
+    '................','................','.......gG.......','......gGGg......','....ggGGGGgg....','...gGGgGGgGGg...',
+    '..gG..gGGg..Gg..','.gGGggGGGGggGGg.','..gg.gGGGGg.gg..','.gGGg.gGGg.gGGg.','..gg..gGGg..gg..','...gGgGGGGgGg...',
+    '....gg.gg.gg....','.......gg.......','.......gg.......','................'
+  ], { g: '#367520', G: '#59a637' }),
+  allium: (ctx) => drawAscii(ctx, [
+    '................','................','.....pppppp.....','....pPPllPPp....','...pPllPPllPp...','...pPPPPPPPPp...',
+    '....pPPllPPp....','.....pppppp.....','.......gg.......','.......gG.......','.......gg.......','......gGg.......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { p: '#8c42bd', P: '#c978f7', l: '#edd1ff', g: '#3b7a22', G: '#59a633' }),
+  azure_bluet: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','.....ww..ww.....','....wYww.wYw....',
+    '.....ww...ww....','...ww..gg..ww...','..wYw..gG..wYw..','...ww.gGGg.ww...','.....g.gg.g.....','......gGGg......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { w: '#eef2f7', Y: '#f0ce35', g: '#3b7a22', G: '#59a633' }),
+  cornflower: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....bb..bb.....','....bBBbbBBb....','...bBBbkkbBBb...',
+    '....bBBbbBBb....','.....bbBBbb.....','.......gg.......','......gGG.......','.......gG.......','......gGg.......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { b: '#2342a8', B: '#547eff', k: '#14245e', g: '#3b7a22', G: '#59a633' }),
+  lily_of_the_valley: (ctx) => drawAscii(ctx, [
+    '................','................','......gggg......','.....gG..gg.....','....gG..wwgg....','...gG..wWWwg....',
+    '...g..wwWWw.g...','..ww.wWWw...g...','.wWWw.ww...gG...','..ww...g..gGG...','.......gGgGG....','.......gGGG.....',
+    '.......gGG......','.......gg.......','.......g........','................'
+  ], { w: '#d4dce0', W: '#ffffff', g: '#347020', G: '#559c36' }),
+  oxeye_daisy: (ctx) => drawAscii(ctx, [
+    '................','................','......wwww......','....wwWWWWww....','...wWWyYYyWWw...','...wWWYYYYWWw...',
+    '...wWWyYYyWWw...','....wwWWWWww....','......wwww......','.......gg.......','.......gG.......','......gGg.......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { w: '#d6dce0', W: '#ffffff', y: '#d9a414', Y: '#ffe338', g: '#3b7a22', G: '#59a633' }),
+  tulip_red: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....r.rr.r.....','....rRRRRRRr....','....rRhhRRRr....',
+    '....rRRRRRRr....','.....rRRRRr.....','......rrrr......','.......gg.......','.....ggGGgg.....','......gGGg......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { r: '#8f1313', R: '#db2525', h: '#ff7070', g: '#3b7a22', G: '#59a633' }),
+  tulip_orange: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....r.rr.r.....','....rRRRRRRr....','....rRhhRRRr....',
+    '....rRRRRRRr....','.....rRRRRr.....','......rrrr......','.......gg.......','.....ggGGgg.....','......gGGg......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { r: '#a8470c', R: '#f27c1b', h: '#ffbe66', g: '#3b7a22', G: '#59a633' }),
+  tulip_pink: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....r.rr.r.....','....rRRRRRRr....','....rRhhRRRr....',
+    '....rRRRRRRr....','.....rRRRRr.....','......rrrr......','.......gg.......','.....ggGGgg.....','......gGGg......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { r: '#b85c8a', R: '#f598c5', h: '#ffd6ea', g: '#3b7a22', G: '#59a633' }),
+  tulip_white: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....r.rr.r.....','....rRRRRRRr....','....rRhhRRRr....',
+    '....rRRRRRRr....','.....rRRRRr.....','......rrrr......','.......gg.......','.....ggGGgg.....','......gGGg......',
+    '.......gg.......','.......gG.......','.......g........','................'
+  ], { r: '#b5babd', R: '#eef2f5', h: '#ffffff', g: '#3b7a22', G: '#59a633' }),
+  sunflower: (ctx) => drawAscii(ctx, [
+    '.....yyyyyy.....','...yyYYYYYYyy...','..yYYbbbbbbYYy..','..yYbBBBBBBbYy..','..yYbBbbbbBbYy..','..yYYbbbbbbYYy..',
+    '...yyYYYYYYyy...','.....yyyyyy.....','.......gg.......','.....ggGGgg.....','......gGGg......','.......gg.......',
+    '......gGGg......','.......gg.......','.......gg.......','................'
+  ], { y: '#cc9310', Y: '#ffdc2e', b: '#472a0e', B: '#734719', g: '#3b7a22', G: '#59a633' }),
+  pink_petals: (ctx) => drawAscii(ctx, [
+    '................','..pp......pp....','.pPPp....pPPp...','..pp......pp....','................','........pp......',
+    '.......pPPp..pp.','..pp....pp..pPPp','.pPPp........pp.','..pp....pp......','.......pPPp.....','...pp...pp......',
+    '..pPPp......pp..','...pp......pPPp.','............pp..','................'
+  ], { p: '#e37eab', P: '#ffc2de' }),
+  sweet_berry_bush: (ctx) => drawAscii(ctx, [
+    '................','................','................','.....gggggg.....','...ggGGrGGGgg...','..gGGGGGGrGGGg..',
+    '.gGGrGGGGGGGGg..','.gGGGGGGGrGGGGg.','.gGGGrGGGGGGGrg.','..gGGGGGGGrGGg..','..gGGrGGGGGGGg..','...ggGGGGGGgg...',
+    '....gGGbbGGg....','.....ggbbgg.....','.......bb.......','................'
+  ], { g: '#26541c', G: '#3c7a2d', r: '#d61c38', b: '#52361c' }),
+  shelf_mushroom: (ctx) => drawAscii(ctx, [
+    '................','................','......bb........','..oooooooooo....','.oOOOhhhOOOOo...','..dddddddddd....',
+    '......bb........','....oooooooo....','...oOOhhhOOOo...','....dddddddd....','......bb........','......bb........',
+    '.....bbb........','.....bbb........','................','................'
+  ], { o: '#b8621a', O: '#e3882b', h: '#ffbe66', d: '#783c0c', b: '#6b4d32' }),
+  red_shrub: (ctx) => drawAscii(ctx, [
+    '................','................','.....rr..rr.....','...rrRRrrRRrr...','..rRRooRRooRRr..','..rRRoRRRRoRRr..',
+    '...rRRRoRRRRr...','..rRoRRRRRRoRr..','...rrRRbbRRrr...','.....rrbbbr.....','.......bb.......','......bbb.......',
+    '.......bb.......','......bbbb......','................','................'
+  ], { r: '#8c2219', R: '#c93e24', o: '#e87f24', b: '#57371d' }),
+  glow_berries: (ctx) => drawAscii(ctx, [
+    '.......gg.......','......gGG.......','.......gG.......','.....ooGG.......','....oYOGg.......','.....ooGg.......',
+    '.......gGoo.....','.......gGoYo....','.......Ggoo.....','.....ooGg.......','....oYOgG.......','.....ooGg.......',
+    '.......gG.......','.......gg.......','................','................'
+  ], { g: '#3b6e24', G: '#599c36', o: '#e88e14', O: '#ffbd2e', Y: '#fff59c' }),
+  stalagmite: (ctx) => drawAscii(ctx, [
+    '................','................','.......d........','.......d........','......dDd.......','......dDd.......',
+    '......dLDd......','.....dDLDDd.....','.....dDLDDd.....','....dDDLDDDd....','....dDDLDDDd....','...dDDDLDDDDd...',
+    '...dDDDLDDDDd...','..dDDDDLDDDDDd..','..dDDDDLDDDDDd..','..dddddddddddd..'
+  ], { d: '#5e493d', D: '#876c5b', L: '#a88a77' }),
+  stalactite: (ctx) => drawAscii(ctx, [
+    '..dddddddddddd..','..dDDDDLDDDDDd..','..dDDDDLDDDDDd..','...dDDDLDDDDd...','...dDDDLDDDDd...','....dDDLDDDd....',
+    '....dDDLDDDd....','.....dDLDDd.....','.....dDLDDd.....','......dLDd......','......dDd.......','......dDd.......',
+    '.......d........','.......d........','................','................'
+  ], { d: '#5e493d', D: '#876c5b', L: '#a88a77' }),
+  sulfur_spike: (ctx) => drawAscii(ctx, [
+    '................','.......h........','.......h........','......yHy.......','......yHy.......','.....yYHYy......',
+    '.....yYHYy......','....yYYHYYy.....','....yYYHYYy.....','...yYYYHYYYy....','...yYYYHYYYy....','..yYYYYHYYYYy...',
+    '..yYYYYHYYYYy...','.yYYYYYHYYYYYy..','.yYYYYYHYYYYYy..','.yyyyyyyyyyyyy..'
+  ], { y: '#9c8810', Y: '#dec826', H: '#fff275', h: '#ffffff' }),
+  cobweb: (ctx) => drawAscii(ctx, [
+    'w......w.......w','.w.....w......w.','..w...www....w..','...w.w.w.w..w...','....ww.w..ww....','...w..www..w....',
+    '..w..w.w.w..w...','wwwwwwwwwwwwwwww','..w..w.w.w..w...','...w..www..w....','....ww.w..ww....','...w.w.w.w..w...',
+    '..w...www....w..','.w.....w......w.','w......w.......w','................'
+  ], { w: '#e6e8eb' }),
+  crimson_roots: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','...r........r...',
+    '..rR...r...rR...','..rR..rR...Rr...','...Rr.rR..rR..r.','..rR..Rr..Rr.rR.','..Rr.rR..rR..Rr.','..rR.Rr..Rr.rR..',
+    '...RrR...Rr.Rr..','...rrr...rr.rr..','...rrr...rr.rr..','................'
+  ], { r: '#8a172e', R: '#db2c4f' }),
+  warped_roots: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','................','...r........r...',
+    '..rR...r...rR...','..rR..rR...Rr...','...Rr.rR..rR..r.','..rR..Rr..Rr.rR.','..Rr.rR..rR..Rr.','..rR.Rr..Rr.rR..',
+    '...RrR...Rr.Rr..','...rrr...rr.rr..','...rrr...rr.rr..','................'
+  ], { r: '#10706a', R: '#29d4c6' }),
+  crimson_fungus: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','.....rrrrrr.....','...rrRRoRRRrr...',
+    '..rRRRRRRRRoRr..','..rRoRRRRRRRRr..','..rrrrrrrrrrrr..','......ssss......','......sSSs......','......sSSs......',
+    '......sSSs......','......sSSs......','......ssss......','................'
+  ], { r: '#7d1428', R: '#c2233d', o: '#f2a154', s: '#a88378', S: '#d4b2a7' }),
+  warped_fungus: (ctx) => drawAscii(ctx, [
+    '................','................','................','................','.....rrrrrr.....','...rrRRoRRRrr...',
+    '..rRRRRRRRRoRr..','..rRoRRRRRRRRr..','..rrrrrrrrrrrr..','......ssss......','......sSSs......','......sSSs......',
+    '......sSSs......','......sSSs......','......ssss......','................'
+  ], { r: '#0e6969', R: '#20b5ad', o: '#e85838', s: '#8fa89f', S: '#bed4cc' })
+}
+  const MC_COLOR_PALETTES = {
+    white: { hex: '#e9ecec', glass: '#ffffff', terra: '#d1b1a1' },
+    orange: { hex: '#f07613', glass: '#d87f33', terra: '#a15325' },
+    magenta: { hex: '#bd44b3', glass: '#b24cd8', terra: '#95586c' },
+    light_blue: { hex: '#3aafd9', glass: '#6699d8', terra: '#716c89' },
+    yellow: { hex: '#f8c627', glass: '#e5e533', terra: '#ba8523' },
+    lime: { hex: '#70b919', glass: '#7fcc19', terra: '#677534' },
+    pink: { hex: '#ed8dac', glass: '#f27fa5', terra: '#a14e4e' },
+    gray: { hex: '#3e4447', glass: '#4c4c4c', terra: '#392a23' },
+    light_gray: { hex: '#8e8e86', glass: '#999999', terra: '#876a61' },
+    cyan: { hex: '#158991', glass: '#4c7f99', terra: '#565b5b' },
+    purple: { hex: '#792aac', glass: '#7f3fb2', terra: '#764656' },
+    blue: { hex: '#35399d', glass: '#334cb2', terra: '#4a3b5b' },
+    brown: { hex: '#724728', glass: '#664c33', terra: '#4d3323' },
+    green: { hex: '#546d1b', glass: '#667f33', terra: '#4c532a' },
+    red: { hex: '#a12722', glass: '#993333', terra: '#8f3d2e' },
+    black: { hex: '#141519', glass: '#191919', terra: '#251610' }
+  };
+  const ORE_PALETTES = {
+    coal: ['#292929', '#414141', '#646464', '#858585'],
+    iron: ['#8f6a54', '#ba9075', '#d6b096', '#edd1bd'],
+    copper: ['#479973', '#c26542', '#e0815c', '#63c497'],
+    gold: ['#a67210', '#dba21c', '#f7cc38', '#fff5a3'],
+    redstone: ['#7a0d0d', '#c41616', '#f22424', '#ff7a7a'],
+    lapis: ['#102b6b', '#1c48ab', '#2d68e0', '#699cff'],
+    diamond: ['#1e9692', '#33d4c8', '#68f2e6', '#c2fff8'],
+    emerald: ['#0a7d30', '#16bd4d', '#4ef282', '#c7ffda'],
+    quartz: ['#9a938b', '#c8c1b8', '#e7e1d8', '#fffaf0']
+  };
+  const WOOD_BY_ID = {};
+  for (const w of Object.values(WOOD_PALETTES)) WOOD_BY_ID[w.id] = w;
+
+  const STATIC_DRAWERS = {
+    // Functional blocks that are not part of the source pack's named terrain set.
+    // These keep the same atlas keys while using the new pixel-art palette and shading.
+    spawner: c => {
+      drawDeepslate(c, false); rect(c, 1, 1, 14, 14, '#151d29');
+      rect(c, 3, 3, 10, 10, '#263b4b'); rect(c, 5, 5, 6, 6, '#101923');
+      rect(c, 6, 6, 4, 4, '#1b6973'); px(c, 7, 7, '#7df1e4');
+      for (let i = 2; i < 14; i += 3) { px(c, i, 1, '#60717d'); px(c, i, 14, '#60717d'); px(c, 1, i, '#60717d'); px(c, 14, i, '#60717d'); }
+    },
+    anvil: c => {
+      drawNoise(c, ['#30343b', '#414750', '#59616b', '#252a31'], 8501, 0.25);
+      rect(c, 2, 3, 12, 3, '#171b21'); rect(c, 1, 6, 14, 4, '#727b87');
+      rect(c, 3, 10, 10, 2, '#424a55'); rect(c, 5, 12, 6, 3, '#22272e');
+      rect(c, 4, 6, 8, 1, '#aeb7c2');
+    },
+    bed: c => {
+      drawWool(c, '#ad3038', 8502);
+      rect(c, 0, 0, 16, 4, '#e6e0d4'); rect(c, 0, 4, 16, 1, '#b7b0a5');
+      rect(c, 1, 9, 14, 1, '#79232b'); rect(c, 2, 13, 12, 1, '#79232b');
+    },
+    bookshelf: c => {
+      drawPlanks(c, WOOD_PALETTES.Oak, 8503);
+      rect(c, 0, 1, 16, 6, '#35251b'); rect(c, 0, 9, 16, 6, '#35251b');
+      const bookColors = ['#a83232', '#315b9c', '#34734d', '#c18a32', '#754b91', '#b8b4a7'];
+      for (let row = 0; row < 2; row++) for (let x = 1; x < 15; x += 3) {
+        const color = bookColors[((x * 3 + row * 2) % bookColors.length)];
+        rect(c, x, 2 + row * 8, 2, 5, color); px(c, x, 2 + row * 8, '#e2c887');
+        px(c, x + 1, 6 + row * 8, '#2a211b');
+      }
+    },
+    brewing_stand: c => {
+      drawNoise(c, ['#454b54', '#59616b', '#343941'], 8504, 0.2);
+      rect(c, 7, 1, 2, 11, '#c3a65f'); rect(c, 6, 2, 4, 2, '#e3c77b');
+      rect(c, 3, 11, 10, 3, '#3a414b'); rect(c, 4, 10, 8, 2, '#a0a8b2');
+      rect(c, 1, 7, 3, 5, '#246c83'); rect(c, 12, 7, 3, 5, '#246c83');
+      rect(c, 2, 8, 1, 2, '#81e1ed'); rect(c, 13, 8, 1, 2, '#81e1ed');
+    },
+    chest_front: c => {
+      drawPlanks(c, WOOD_PALETTES.Oak, 8505);
+      rect(c, 0, 0, 16, 2, '#4a2c17'); rect(c, 0, 14, 16, 2, '#4a2c17');
+      rect(c, 0, 6, 16, 2, '#4a2c17'); rect(c, 1, 2, 14, 4, '#b47a35');
+      rect(c, 1, 8, 14, 6, '#9a632b'); rect(c, 6, 6, 4, 3, '#d9b45e');
+      rect(c, 7, 7, 2, 2, '#30343b');
+    },
+    chest_side: c => {
+      drawBarrel(c, 'side'); rect(c, 0, 0, 16, 2, '#4a2c17'); rect(c, 0, 14, 16, 2, '#4a2c17');
+      rect(c, 0, 7, 16, 2, '#6b461f');
+    },
+    chest_top: c => drawBarrel(c, 'top'),
+    dispenser_front: c => {
+      drawCobblestone(c, 8506, false); rect(c, 3, 3, 10, 10, '#24282f');
+      rect(c, 5, 5, 6, 6, '#111419'); rect(c, 6, 6, 4, 4, '#4f5965');
+      px(c, 7, 7, '#c2cbd4'); px(c, 8, 8, '#747f8c');
+    },
+    dropper_front: c => {
+      drawCobblestone(c, 8507, false); rect(c, 3, 3, 10, 10, '#333941');
+      rect(c, 5, 5, 6, 6, '#15191f'); rect(c, 6, 6, 4, 4, '#525b66');
+    },
+    hopper_side: c => {
+      drawNoise(c, ['#292d33', '#3a4048', '#555d68', '#20242a'], 8508, 0.25);
+      rect(c, 0, 1, 16, 3, '#737e8b'); rect(c, 0, 4, 16, 1, '#252a31');
+      rect(c, 2, 11, 12, 3, '#1d2229'); rect(c, 4, 5, 8, 6, '#424a55');
+    },
+    hopper_top: c => {
+      drawNoise(c, ['#343941', '#454c56', '#5c6571'], 8509, 0.2);
+      rect(c, 2, 2, 12, 12, '#20252c'); rect(c, 4, 4, 8, 8, '#0f1318');
+      rect(c, 5, 5, 6, 6, '#303842'); rect(c, 6, 6, 4, 4, '#171b21');
+    },
+    piston_back: c => {
+      drawNoise(c, ['#626a74', '#7b8490', '#454c55'], 8510, 0.18);
+      rect(c, 1, 1, 14, 14, '#303740'); rect(c, 3, 3, 10, 10, '#68727e');
+      rect(c, 5, 5, 6, 6, '#3a424c');
+    },
+    piston_side: c => {
+      drawPlanks(c, WOOD_PALETTES.Oak, 8511);
+      rect(c, 0, 0, 16, 3, '#646d78'); rect(c, 0, 3, 16, 1, '#252b33');
+      rect(c, 0, 12, 16, 3, '#555e69');
+    },
+    piston_front: c => {
+      drawNoise(c, ['#8a929d', '#6e7783', '#aab2bb'], 8512, 0.16);
+      rect(c, 1, 1, 14, 14, '#282e36'); rect(c, 3, 3, 10, 10, '#b18a52');
+      rect(c, 4, 4, 8, 8, '#c9a46a'); rect(c, 5, 5, 6, 6, '#8f693a');
+    },
+    piston_front_sticky: c => {
+      drawNoise(c, ['#8a929d', '#6e7783', '#aab2bb'], 8513, 0.16);
+      rect(c, 1, 1, 14, 14, '#282e36'); rect(c, 3, 3, 10, 10, '#4c8f2d');
+      rect(c, 4, 4, 8, 8, '#79bd43'); rect(c, 5, 5, 6, 6, '#a1d86b');
+    },
+    piston_head_side: c => {
+      drawPlanks(c, WOOD_PALETTES.Oak, 8514);
+      rect(c, 0, 0, 16, 2, '#4d5661'); rect(c, 0, 14, 16, 2, '#4d5661');
+    },
+    tnt_side: c => {
+      drawBricks(c, 8515, ['#a92b25', '#cf3b30', '#8f211e', '#e24a3b'], '#4b2724');
+      rect(c, 0, 5, 16, 6, '#ded8c8'); rect(c, 0, 6, 16, 1, '#f5eee0');
+      rect(c, 0, 10, 16, 1, '#a7a092');
+      for (let x = 1; x < 16; x += 4) rect(c, x, 7, 2, 3, '#34302d');
+    },
+    tnt_top: c => {
+      drawNoise(c, ['#a92b25', '#cf3b30', '#8f211e', '#e24a3b'], 8516, 0.2);
+      rect(c, 2, 2, 12, 12, '#4a2925'); rect(c, 3, 3, 10, 10, '#d8d0c2');
+      rect(c, 5, 5, 6, 6, '#3b3530'); rect(c, 6, 6, 4, 4, '#181818');
+    },
+    torch: c => {
+      rect(c, 7, 6, 2, 9, '#784a28'); rect(c, 6, 4, 4, 3, '#f6aa28');
+      rect(c, 7, 2, 2, 3, '#ffe76a'); px(c, 6, 3, '#ff6b21'); px(c, 9, 3, '#ff7d26');
+    },
+    redstone_torch: c => {
+      rect(c, 7, 6, 2, 9, '#784a28'); rect(c, 6, 4, 4, 3, '#c92722');
+      rect(c, 7, 2, 2, 3, '#ff5544'); px(c, 6, 3, '#ff8c78'); px(c, 9, 3, '#f13a2f');
+    },
+    redstone_torch_off: c => {
+      rect(c, 7, 6, 2, 9, '#5f432e'); rect(c, 6, 4, 4, 3, '#61201d');
+      rect(c, 7, 2, 2, 3, '#8d3028');
+    },
+    lantern: c => {
+      rect(c, 0, 0, 16, 16, '#252a31'); rect(c, 5, 3, 6, 11, '#3b424c');
+      rect(c, 6, 5, 4, 7, '#e9a72c'); rect(c, 7, 6, 2, 5, '#fff0a0');
+      rect(c, 6, 1, 4, 2, '#707986'); rect(c, 5, 13, 6, 1, '#161a20');
+    },
+    repeater_off: c => {
+      drawStone(c, 8517); rect(c, 7, 2, 2, 12, '#69211d');
+      rect(c, 3, 3, 3, 3, '#80302a'); rect(c, 3, 10, 3, 3, '#80302a');
+    },
+    repeater_on: c => {
+      drawStone(c, 8518); rect(c, 7, 2, 2, 12, '#f03b2d');
+      rect(c, 3, 3, 3, 3, '#ff7958'); rect(c, 3, 10, 3, 3, '#ff7958');
+    },
+    comparator_off: c => {
+      drawStone(c, 8519); rect(c, 7, 2, 2, 6, '#69211d');
+      rect(c, 3, 9, 3, 4, '#80302a'); rect(c, 10, 9, 3, 4, '#80302a');
+    },
+    comparator_on: c => {
+      drawStone(c, 8520); rect(c, 7, 2, 2, 6, '#f03b2d');
+      rect(c, 3, 9, 3, 4, '#ff7958'); rect(c, 10, 9, 3, 4, '#ff7958');
+    },
+    lever: c => {
+      drawStone(c, 8521); rect(c, 4, 11, 8, 4, '#5b6571');
+      rect(c, 7, 4, 2, 8, '#92633a'); rect(c, 6, 2, 4, 3, '#c84a3c');
+    },
+    ladder: c => {
+      drawPlanks(c, WOOD_PALETTES.Spruce, 8522);
+      rect(c, 2, 0, 2, 16, '#a77b45'); rect(c, 12, 0, 2, 16, '#a77b45');
+      for (let y = 2; y < 16; y += 4) { rect(c, 3, y, 10, 1, '#d4a86a'); rect(c, 3, y + 1, 10, 1, '#644324'); }
+    },
+    sign: c => {
+      drawPlanks(c, WOOD_PALETTES.Oak, 8523);
+      rect(c, 1, 1, 14, 12, '#68411f'); rect(c, 2, 2, 12, 10, '#b9874d');
+      rect(c, 4, 4, 8, 1, '#6c4829'); rect(c, 5, 7, 6, 1, '#6c4829');
+    },
+    enchanting_table_top: c => {
+      drawNoise(c, ['#542047', '#71305f', '#3b1839'], 8524, 0.18);
+      rect(c, 1, 1, 14, 14, '#25192b'); rect(c, 3, 3, 10, 10, '#8b3f75');
+      rect(c, 5, 5, 6, 6, '#252c49'); rect(c, 6, 6, 4, 4, '#53c9c9');
+    },
+    enchanting_table_side: c => {
+      drawNoise(c, ['#4c1d3e', '#6a2c55', '#31182b'], 8525, 0.18);
+      rect(c, 0, 11, 16, 5, '#211a27'); rect(c, 2, 12, 12, 2, '#a77a45');
+      px(c, 3, 13, '#55d5d2'); px(c, 12, 13, '#55d5d2');
+    },
+    grass_block_dummy: c => drawGrassTop(c, 202),
+    stone: c => drawStone(c, 404),
+    dirt: c => drawDirt(c, 101),
+    grass_top: c => drawGrassTop(c, 202),
+    grass_side: c => drawGrassSide(c, 303),
+    snow_side: c => drawSnowyGrassSide(c),
+    snow_block: c => drawNoise(c, ['#f0f7fa', '#f7fcff', '#e4eff5', '#ffffff'], 4202),
+    cobblestone: c => drawCobblestone(c, 1001, false),
+    mossy_cobblestone: c => drawCobblestone(c, 1002, true),
+    stone_bricks: c => drawStoneBricks(c, 1011),
+    bricks: c => drawBricks(c, 1021),
+    nether_bricks: c => drawBricks(c, 1022, ['#46191e', '#592127', '#351116', '#6b2a32'], '#241014'),
+    purpur_block: c => drawPurpur(c),
+    end_stone_bricks: c => drawStoneBricks(c, 1023, ['#d4d09b', '#ded9a7', '#c5c08c', '#e8e2b2'], '#98936b', '#f0e9b8'),
+    sandstone: c => drawSandstone(c, false, 'side'),
+    sandstone_top: c => drawSandstone(c, false, 'top'),
+    red_sandstone: c => drawSandstone(c, true, 'side'),
+    red_sandstone_top: c => drawSandstone(c, true, 'top'),
+    obsidian: c => drawObsidian(c, 901),
+    blackstone: c => drawBlackstone(c, false),
+    polished_blackstone: c => drawBlackstone(c, true),
+    deepslate: c => drawDeepslate(c, false),
+    deepslate_bricks: c => drawStoneBricks(c, 4310, ['#3d3d45', '#474750', '#33333a', '#52525c'], '#222229', '#61616e'),
+    tuff_bricks: c => drawStoneBricks(c, 4311, ['#63665c', '#707368', '#575950', '#7c8073'], '#3e4038', '#919687'),
+    prismarine_bricks: c => drawStoneBricks(c, 4315, ['#5aa393', '#67b3a2', '#4c9182', '#74c2b0'], '#346e61', '#94ded0'),
+    polished_blackstone_bricks: c => drawStoneBricks(c, 4312, ['#29262e', '#322f38', '#211f26', '#3d3945'], '#131217', '#4d4857'),
+    cinnabar_bricks: c => drawStoneBricks(c, 4313, ['#9c2c1a', '#b33622', '#872415', '#c4402b'], '#5c150a', '#db5d48'),
+    sulfur_bricks: c => drawStoneBricks(c, 4314, ['#c7b324', '#dbc632', '#b39e1b', '#ebd646'], '#7d6d0e', '#fff078'),
+    red_sand: c => drawNoise(c, ['#b85e22', '#c46929', '#ab541c', '#cf7332'], 224),
+    dirt_path: c => drawDirtPathTop(c),
+    gravel: c => drawNoise(c, ['#777574', '#8b8885', '#a09b97', '#666361', '#b0aaa5'], 225),
+    clay: c => drawConcrete(c, '#9ea4b0', 226),
+    packed_ice: c => drawGlass(c, null, true),
+    ice: c => drawGlass(c, null, true),
+    blue_ice: c => drawBlueIce(c),
+    glass: c => drawGlass(c, null, false),
+    glass_pane: c => drawGlass(c, null, false),
+    water: c => drawWater(c),
+    lava: c => drawLava(c, false),
+    portal: c => drawNetherPortal(c, false),
+    end_portal: c => drawEndPortal(c, false),
+    netherrack: c => drawNoise(c, ['#6b2d2b', '#7a3533', '#5c2422', '#873d3b', '#4f1e1c'], 107),
+    netherrack_side: c => drawNoise(c, ['#6b2d2b', '#7a3533', '#5c2422', '#873d3b'], 4104),
+    soul_sand: c => drawSoulSand(c),
+    soul_soil: c => drawSoulSoil(c),
+    magma: c => drawMagma(c, false),
+    bedrock: c => drawBedrock(c),
+    glowstone: c => drawGlowstone(c, false),
+    redstone_lamp: c => drawRedstoneLamp(c, false),
+    redstone_lamp_on: c => drawRedstoneLamp(c, false),
+    redstone_dust_off: c => drawRedstoneDust(c),
+    redstone_dust_on: c => drawRedstoneDust(c),
+    cactus_side: c => drawCactus(c, false),
+    cactus_top: c => drawCactus(c, true),
+    pumpkin_side: c => drawPumpkin(c, false),
+    pumpkin_top: c => drawPumpkin(c, true),
+    melon_side: c => drawMelon(c, false),
+    melon_top: c => drawMelon(c, true),
+    hay_side: c => drawHayBlock(c, false),
+    hay_top: c => drawHayBlock(c, true),
+    crafting_table_top: c => drawCraftingTop(c),
+    crafting_table_side: c => drawCraftingSide(c, false),
+    furnace_top: c => drawFurnaceTop(c, false),
+    furnace_side: c => drawCobblestone(c, 1032, false),
+    furnace_front: c => drawFurnaceFront(c, 'furnace', false),
+    furnace_front_on: c => drawFurnaceFront(c, 'furnace_lit', false),
+    blast_furnace_front: c => drawFurnaceFront(c, 'blast', false),
+    blast_furnace_front_on: c => drawFurnaceFront(c, 'blast', false),
+    smoker_front: c => drawFurnaceFront(c, 'smoker', false),
+    smoker_front_on: c => drawFurnaceFront(c, 'smoker', false),
+    purpur_pillar_top: c => drawPurpurPillar(c, true),
+    purpur_pillar_side: c => drawPurpurPillar(c, false),
+    bone_block_top: c => drawBoneBlock(c, true),
+    bone_block_side: c => drawBoneBlock(c, false),
+    podzol_top: c => drawPodzolTop(c),
+    podzol_side: c => drawPodzolSide(c),
+    mycelium_top: c => drawMyceliumTop(c),
+    mycelium_side: c => drawMyceliumSide(c),
+    coarse_dirt: c => drawCoarseDirt(c),
+    mud: c => drawMud(c),
+    moss_block: c => drawMoss(c),
+    moss_carpet: c => drawMoss(c),
+    tuff: c => drawTuff(c),
+    calcite: c => drawCalcite(c),
+    dripstone_block: c => drawDripstoneBlock(c),
+    basalt_top: c => drawBasalt(c, true),
+    basalt_side: c => drawBasalt(c, false),
+    sea_lantern: c => drawSeaLantern(c, false),
+    sulfur_block: c => drawSulfur(c, false, false),
+    potent_sulfur: c => drawSulfur(c, true, false),
+    cinnabar: c => drawCinnabar(c),
+    sculk: c => drawSculk(c, false),
+    crimson_nylium_top: c => drawNylium(c, false, false),
+    crimson_nylium_side: c => drawNylium(c, false, true),
+    warped_nylium_top: c => drawNylium(c, true, false),
+    warped_nylium_side: c => drawNylium(c, true, true),
+    crimson_stem_top: c => drawNetherStem(c, false, true),
+    crimson_stem_side: c => drawNetherStem(c, false, false),
+    warped_stem_top: c => drawNetherStem(c, true, true),
+    warped_stem_side: c => drawNetherStem(c, true, false),
+    crimson_planks: c => drawPlanks(c, { plank: ['#6e324a', '#612a40', '#7d3b55', '#542337'], seam: '#3b1525' }, 4320),
+    warped_planks: c => drawPlanks(c, { plank: ['#286e6c', '#205e5c', '#327d7b', '#1a4f4d'], seam: '#103635' }, 4321),
+    nether_wart_block: c => drawWartBlock(c, false),
+    warped_wart_block: c => drawWartBlock(c, true),
+    shroomlight: c => drawShroomlight(c, false),
+    purpur_pillar: c => drawPurpurPillar(c, false),
+    bone_block: c => drawBoneBlock(c, false),
+    vine: c => drawVine(c),
+    leaf_litter: c => drawLeafLitter(c),
+    iron_bars: c => drawIronBars(c),
+    chain: c => drawChainTex(c),
+    campfire: c => drawCampfireEmbers(c, false),
+    campfire_top: c => drawCampfireEmbers(c, false),
+    barrel_top: c => drawBarrel(c, 'top'),
+    barrel_side: c => drawBarrel(c, 'side'),
+    barrel_bottom: c => drawPlanks(c, WOOD_BY_ID.spruce, 4166),
+    soul_lantern: c => drawSoulLanternGlass(c, false),
+    tent_wool: c => drawTentWool(c),
+    mushroom_stem: c => drawMushroomBlock(c, 'stem'),
+    red_mushroom_block: c => drawMushroomBlock(c, 'red'),
+    brown_mushroom_block: c => drawMushroomBlock(c, 'brown'),
+    azalea: c => drawAzalea(c, false, false),
+    flowering_azalea: c => drawAzalea(c, true, false),
+    wheat_crop: c => PLANT_ART.wheat_crop(c),
+    carrots_crop: c => PLANT_ART.carrots_crop(c),
+    potatoes_crop: c => PLANT_ART.potatoes_crop(c),
+    beetroots_crop: c => PLANT_ART.beetroots_crop(c),
+    nether_wart_crop: c => PLANT_ART.nether_wart_crop(c)
+  };
+
+  function resolve(name) {
+    if (STATIC_DRAWERS[name]) return STATIC_DRAWERS[name];
+    if (PLANT_ART[name]) return c => PLANT_ART[name](c);
+
+    let m = /^planks_(.+)$/.exec(name);
+    if (m && WOOD_BY_ID[m[1]]) return c => drawPlanks(c, WOOD_BY_ID[m[1]], 601);
+    m = /^log_(.+)_top$/.exec(name);
+    if (m && WOOD_BY_ID[m[1]]) return c => drawLogRings(c, WOOD_BY_ID[m[1]], 709);
+    m = /^log_(.+)$/.exec(name);
+    if (m && WOOD_BY_ID[m[1]]) return c => drawLogBark(c, WOOD_BY_ID[m[1]], 701);
+    m = /^leaves_(.+)$/.exec(name);
+    if (m && WOOD_BY_ID[m[1]]) return c => drawLeaves(c, WOOD_BY_ID[m[1]], 720);
+    m = /^sapling_(.+)$/.exec(name);
+    if (m && WOOD_BY_ID[m[1]]) return c => drawSapling(c, WOOD_BY_ID[m[1]]);
+    m = /^door_(.+)_(low|up|item)$/.exec(name);
+    if (m && WOOD_BY_ID[m[1]]) {
+      const w = WOOD_BY_ID[m[1]];
+      if (m[2] === 'item') return c => drawDoorIcon(c, w, false);
+      return c => drawDoorHalf(c, w, false, m[2] === 'up');
+    }
+
+    m = /^(wool|carpet|concrete|terracotta|stained_glass)_(.+)$/.exec(name);
+    if (m && MC_COLOR_PALETTES[m[2]]) {
+      const pal = MC_COLOR_PALETTES[m[2]];
+      if (m[1] === 'wool' || m[1] === 'carpet') return c => drawWool(c, pal.hex, 3000 + Object.keys(MC_COLOR_PALETTES).indexOf(m[2]));
+      if (m[1] === 'concrete') return c => drawConcrete(c, pal.hex, 3100 + Object.keys(MC_COLOR_PALETTES).indexOf(m[2]));
+      if (m[1] === 'terracotta') return c => drawConcrete(c, pal.terra, 3200 + Object.keys(MC_COLOR_PALETTES).indexOf(m[2]));
+      return c => drawGlass(c, pal.glass, false);
+    }
+
+    m = /^deepslate_(.+)_ore$/.exec(name);
+    if (m && ORE_PALETTES[m[1]]) return c => drawOre(c, 'deepslate', ORE_PALETTES[m[1]], 4300 + Object.keys(ORE_PALETTES).indexOf(m[1]));
+    m = /^(.+)_ore$/.exec(name);
+    if (m && ORE_PALETTES[m[1]]) return c => drawOre(c, m[1].startsWith('nether_') ? 'nether' : 'stone', ORE_PALETTES[m[1].replace(/^nether_/, '')] || ORE_PALETTES[m[1]], 300 + Object.keys(ORE_PALETTES).indexOf(m[1].replace(/^nether_/, '')));
+
+    if (name === 'coal_block') return c => drawStorageBlock(c, ['#080808', '#242424', '#3d3d3d', '#555555'], 'coal', 700);
+    if (name === 'iron_block') return c => drawStorageBlock(c, ['#7d7d7d', '#bcbcbc', '#e3e3e3', '#ffffff'], 'metal', 701);
+    if (name === 'gold_block') return c => drawStorageBlock(c, ['#8c5f0a', '#dba21c', '#f7cc38', '#fff5a3'], 'metal', 702);
+    if (name === 'diamond_block') return c => drawStorageBlock(c, ['#0e6867', '#27b8b0', '#68f2e6', '#c2fff8'], 'metal', 703);
+    if (name === 'emerald_block') return c => drawStorageBlock(c, ['#087a37', '#16bd4d', '#4ef282', '#c7ffda'], 'emerald', 704);
+    if (name === 'lapis_block') return c => drawStorageBlock(c, ['#102b6b', '#1c48ab', '#2d68e0', '#699cff'], 'lapis', 705);
+    if (name === 'copper_block') return c => drawStorageBlock(c, ['#8f3b20', '#c26542', '#e0815c', '#ffc1a5'], 'metal', 706);
+    if (name === 'netherite_block') return c => drawStorageBlock(c, ['#211c21', '#413940', '#736870', '#9e929b'], 'netherite', 707);
+    if (name === 'redstone_block') return c => drawStorageBlock(c, ['#64100c', '#b51a15', '#e83a2a', '#ff7868'], 'metal', 708);
+
+    m = /^(tube|brain|bubble|fire|horn)_coral_block$/.exec(name);
+    if (m) {
+      const palette = { tube: '#2e5be0', brain: '#e060b0', bubble: '#a626c7', fire: '#d42c2c', horn: '#ebd028' };
+      const seed = { tube: 4330, brain: 4331, bubble: 4332, fire: 4333, horn: 4334 };
+      return c => drawCoralBlock(c, palette[m[1]], seed[m[1]]);
+    }
+    if (name === 'dead_coral_block') return c => drawNoise(c, ['#67645f', '#807c75', '#96928a', '#595650'], 4335);
+
+    if (name === 'farmland_dry') return c => drawFarmlandTop(c, false);
+    if (name === 'farmland_wet') return c => drawFarmlandTop(c, true);
+    if (name === 'log_oak_alt') return c => drawLogRings(c, WOOD_BY_ID.oak, 709);
+    if (name === 'red_sandstone') return c => drawSandstone(c, true, 'side');
+    if (name === 'terracotta') return c => drawConcrete(c, '#a15325', 3200);
+    if (name === 'end_frame_top') return c => drawEndPortalFrame(c, true);
+    if (name === 'end_frame_side') return c => drawEndPortalFrame(c, false);
+    if (name === 'end_frame_eye') return c => { drawEndPortalFrame(c, true); rect(c, 5, 5, 6, 6, '#3d8779'); rect(c, 7, 7, 2, 2, '#83edc5'); };
+    if (name === 'redstone_lamp_on') return c => drawRedstoneLamp(c, false);
+
+    // Stage-independent crop fallback textures used for dropped/preview icons.
+    if (name === 'carrots') return c => PLANT_ART.carrots_crop(c);
+    if (name === 'potatoes') return c => PLANT_ART.potatoes_crop(c);
+    if (name === 'beetroots') return c => PLANT_ART.beetroots_crop(c);
+    return null;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 16;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('2D canvas context is required to render the replacement block textures.');
+  ctx.imageSmoothingEnabled = false;
+
+  function apply() {
+    let count = 0;
+    for (const name of TEXNAMES) {
+      const drawer = resolve(name);
+      if (!drawer) continue;
+      T(name, painter => {
+        ctx.clearRect(0, 0, 16, 16);
+        drawer(ctx);
+        painter.d.set(ctx.getImageData(0, 0, 16, 16).data);
+      });
+      count++;
+    }
+    return count;
+  }
+  return { apply };
+
+})();
+RETEX.apply();
+/* ---------- end imported texture pack ---------- */
+
 /* ---------- atlas ---------- */
 const AC = 32; let AR = 1, ATLAS_CV = null;
 function buildAtlas() {
