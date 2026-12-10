@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,25 +20,49 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
-      - name: Install dependencies
-        run: npm install
+      # GitHub Pages is static hosting. The playable game lives in public/game;
+      # Next.js API routes require a Node.js server and are not executed by Pages.
+      - name: Prepare static game site
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Build website
-        run: npm run build
+          test -f public/game/index.html
+          rm -rf _site
+          mkdir -p _site/game
+
+          # Copy every game file without changing or rebuilding its contents.
+          cp -R public/game/. _site/game/
+
+          # Make the existing absolute /game asset URLs work under both
+          # https://<owner>.github.io/block-craft/ and a custom domain.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("public/game/index.html").read_text(encoding="utf-8")
+          root_html = source.replace('="/game/', '="./game/').replace("='/game/", "='./game/")
+          game_html = source.replace('="/game/', '="../game/').replace("='/game/", "='../game/")
+
+          Path("_site/index.html").write_text(root_html, encoding="utf-8")
+          Path("_site/game/index.html").write_text(game_html, encoding="utf-8")
+          PY
+
+          touch _site/.nojekyll
+
+          # Fail early if required files were not copied.
+          test -s _site/index.html
+          test -s _site/game/index.html
+          test -s _site/game/main.js
+          test -s _site/game/game.css
+          echo "Static game site prepared successfully."
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
-          path: ./dist
+          path: ./_site
 
   deploy:
     needs: build
